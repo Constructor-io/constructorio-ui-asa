@@ -1,44 +1,44 @@
 import type ConstructorIOClient from '@constructor-io/constructorio-client-javascript';
 
-// Shapes mirror the live `agent.cnstrc.com/v1/intent` SSE payloads.
+// Shapes mirror the live `POST /v1/agent_insights/chat` stream events (`{ event, data }`).
+// `result_id` on every event is the turn's id; a pod's own id is `response.result_id`.
 export type StreamEvent =
   | {
-      type: 'start';
-      data: {
-        thread_id?: string;
-        intent_result_id?: string;
-        request?: { intent?: string; query_params?: Record<string, unknown> };
-      };
-    }
-  | { type: 'group'; data: { display_name: string; value: string } }
-  | {
-      type: 'search_result';
+      event: 'start';
       data: {
         result_id?: string;
-        intent_result_id?: string;
         thread_id?: string;
-        title?: string;
-        response: {
-          results: unknown[];
-          search_request?: Record<string, unknown>;
-          alternative_search_requests?: Record<string, unknown>[];
-          facets?: Record<string, unknown>[];
-        };
-        /** Echoed CIO search request the backend used to fetch this pod's results. */
-        request?: Record<string, unknown>;
+        request?: { mode?: string; page_context?: Record<string, unknown> };
       };
     }
-  | { type: 'message'; data: { text: string; route?: string } }
   | {
-      type: 'follow_up_refinement';
+      event: 'item_results';
       data: {
-        intent_result_id?: string;
+        result_id?: string;
+        thread_id?: string;
+        title?: string;
+        text?: string;
+        /** The CIO request the backend used to fetch this pod's results. */
+        request?: { type?: string; ids?: string[]; params?: Record<string, unknown> };
+        response: {
+          result_id?: string;
+          results: unknown[];
+          facets?: Record<string, unknown>[];
+        };
+      };
+    }
+  | { event: 'message'; data: { result_id?: string; text: string; route?: string } }
+  | {
+      event: 'follow_up_refinement';
+      data: {
+        result_id?: string;
         thread_id?: string;
         question: string;
         options: string[];
       };
     }
-  | { type: 'server_error'; data?: Record<string, unknown> };
+  | { event: 'server_error'; data?: Record<string, unknown> }
+  | { event: 'end' | 'ping' | 'clarification_quiz'; data?: Record<string, unknown> };
 
 export type MockTracker = {
   trackAgentButtonClick: jest.Mock;
@@ -65,7 +65,7 @@ export function createMockTracker(): MockTracker {
 /**
  * Builds a ReadableStream that yields the provided events one-by-one, matching
  * the shape consumed by useAsaResults (`reader.read()` resolves `{ done, value }`
- * where `value` is `{ type, data }`).
+ * where `value` is `{ event, data }`).
  */
 export function createEventStream(events: StreamEvent[]): ReadableStream<StreamEvent> {
   let index = 0;
@@ -169,26 +169,35 @@ export interface MockCioClientOptions {
   stream?: ReadableStream<StreamEvent>;
 }
 
+/** The chat request every turn sends when `staticRequestConfigs` is just `{ domain: 'chatbot' }`. */
+export const chatRequest = (shopperInput: string, extra: Record<string, unknown> = {}) => ({
+  shopperInput,
+  domain: 'chatbot',
+  pageContext: { pageType: 'home' },
+  ...extra,
+});
+
 /**
  * Returns a minimal object satisfying the parts of ConstructorIOClient that
- * useAsaResults touches: `agent.getAgentResultsStream`. The returned jest mock
- * is exposed as `getAgentResultsStream` for assertions.
+ * useAsaResults touches: `agent.getChatInsights`, which resolves to the stream. The returned
+ * jest mock is exposed as `getChatInsights` for assertions.
  */
 export function createMockCioClient({
   events = [],
   error = false,
   stream,
 }: MockCioClientOptions = {}) {
-  const getAgentResultsStream = jest.fn(
-    () => stream ?? (error ? createErroringStream() : createEventStream(events)),
+  const getChatInsights = jest.fn(
+    (): Promise<ReadableStream<StreamEvent>> =>
+      Promise.resolve(stream ?? (error ? createErroringStream() : createEventStream(events))),
   );
 
   const tracker = createMockTracker();
 
   const client = {
-    agent: { getAgentResultsStream },
+    agent: { getChatInsights },
     tracker,
   } as unknown as ConstructorIOClient;
 
-  return { client, getAgentResultsStream, tracker };
+  return { client, getChatInsights, tracker };
 }

@@ -21,7 +21,7 @@ function mountStylesheet() {
 /** The bundle needs a client; a mock keeps these tests off the network. */
 function mount(options = {}) {
   const { client } = createMockCioClient({
-    events: [{ type: 'message', data: { text: 'An answer' } }],
+    events: [{ event: 'message', data: { text: 'An answer' } }],
   });
 
   act(() => {

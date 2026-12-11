@@ -1,6 +1,6 @@
 import type { ConstructorIOClient } from '../../types';
 
-export type StreamEvent = { type: string; data: Record<string, unknown> };
+export type StreamEvent = { event: string; data: Record<string, unknown> };
 
 const PRODUCT_IMAGE =
   'https://constructorio-integrations.s3.amazonaws.com/tikus-threads/2022-06-29/PANT_ACTIVE-PANT_GWB00623SBL770_1_category.jpg';
@@ -12,14 +12,15 @@ const product = (id: string, value: string, price: number) => ({
 
 function scriptedTurn(intent: string): StreamEvent[] {
   return [
-    { type: 'start', data: { thread_id: 'story-thread', intent_result_id: `ir-${intent}` } },
-    { type: 'message', data: { text: `Here are a few picks for "${intent}".` } },
-    { type: 'group', data: { display_name: 'Popular right now', value: intent } },
+    { event: 'start', data: { thread_id: 'story-thread', result_id: `ir-${intent}` } },
+    { event: 'message', data: { text: `Here are a few picks for "${intent}".` } },
     {
-      type: 'search_result',
+      event: 'item_results',
       data: {
-        result_id: `sr-${intent}`,
+        title: 'Popular right now',
+        request: { type: 'search', params: { term: intent } },
         response: {
+          result_id: `sr-${intent}`,
           results: [
             product('1', 'Ultraboost Light Running Shoes', 190),
             product('2', 'Runfalcon Running Shoes', 134),
@@ -29,7 +30,7 @@ function scriptedTurn(intent: string): StreamEvent[] {
       },
     },
     {
-      type: 'follow_up_refinement',
+      event: 'follow_up_refinement',
       data: {
         question: 'Who are you shopping for?',
         options: ["Women's styles", "Men's styles", 'Kids and baby', 'Mix and match'],
@@ -73,7 +74,8 @@ export default function createMockAgentClient({
   const noop = () => {};
   return {
     agent: {
-      getAgentResultsStream: (intent: string) => createEventStream(script(intent), delayMs),
+      getChatInsights: ({ shopperInput }: { shopperInput: string }) =>
+        Promise.resolve(createEventStream(script(shopperInput), delayMs)),
     },
     tracker: {
       trackAssistantSubmit: noop,

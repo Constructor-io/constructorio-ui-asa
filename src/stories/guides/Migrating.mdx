@@ -1,0 +1,40 @@
+import { Meta } from '@storybook/blocks';
+
+<Meta title='Guides/Migrating from 1.x to 2.x' />
+
+# Migrating from 1.x to 2.x
+
+2.x asks the agent through `POST /v1/agent_insights/chat` in place of `/v1/intent`.
+
+## 1. Upgrade the JavaScript client
+
+```bash
+npm install @constructor-io/constructorio-client-javascript@^2.96.0
+```
+
+2.x needs version 2.96.0 or later. This also applies when you pass your own `cioClient`.
+
+## 2. Say which page the shopper is on
+
+Set `staticRequestConfigs.pageContext` to the page the shopper is on. `pageType` must be one of `home`, `plp`, `pdp`, `collection`, `email_campaign` or `cart`. `search` is not allowed. Without `pageContext`, requests are sent as `{ pageType: 'home' }`. See [CioAsaProvider](?path=/docs/components-utilities-cioasaprovider--variants).
+
+## 3. Check your request configs
+
+- `preFilterExpression` still works. It is now sent inside `qs` as `pre_filter_expression`.
+- `numResultsPerPage` is no longer sent. To set how many products each group shows, use `numResultsPerEvent`.
+- `filters` is no longer sent. Put page filters in `pageContext.filters`.
+
+## 4. Errors
+
+A request the API rejects (400 or 422) fails before any answer streams. The chat shows its error state, as for any failed answer.
+
+## Browser support
+
+2.x streams answers with `fetch`. It needs `ReadableStream` and `TextDecoder`, which all current browsers have.
+
+## What stays the same
+
+- `intentResultId` is unchanged on messages, groups and callbacks.
+- Tracking events and callbacks are unchanged. See [Callbacks & Tracking](?path=/docs/guides-callbacks-tracking--variants).
+
+Still on 1.x? The 1.x docs are at https://github.com/Constructor-io/constructorio-ui-asa/tree/v1.13.0/src/stories/guides

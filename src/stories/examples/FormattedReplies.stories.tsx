@@ -10,10 +10,10 @@ const PRODUCT_IMAGE =
   'https://constructorio-integrations.s3.amazonaws.com/tikus-threads/2022-06-29/PANT_ACTIVE-PANT_GWB00623SBL770_1_category.jpg';
 
 const products = (...names: string[]) => ({
-  type: 'search_result',
+  event: 'item_results',
   data: {
-    result_id: 'sr-formatted',
     response: {
+      result_id: 'sr-formatted',
       results: names.map((value, i) => ({
         value,
         data: { id: String(i + 1), image_url: PRODUCT_IMAGE, price: 100 + i * 20, url: '#' },
@@ -70,8 +70,8 @@ const REPLIES: Record<string, { messages: string[]; products?: string[] }> = {
 const formattedTurn = (intent: string): StreamEvent[] => {
   const reply = REPLIES[intent] ?? REPLIES['Compare two running shoes'];
   return [
-    { type: 'start', data: { thread_id: 'story-thread', intent_result_id: 'ir-formatted' } },
-    ...reply.messages.map((text) => ({ type: 'message', data: { text } })),
+    { event: 'start', data: { thread_id: 'story-thread', result_id: 'ir-formatted' } },
+    ...reply.messages.map((text) => ({ event: 'message', data: { text } })),
     ...(reply.products ? [products(...reply.products)] : []),
   ];
 };

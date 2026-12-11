@@ -56,35 +56,21 @@ describe('asaStreamHandlers (SSR / node environment)', () => {
     expect(user).toBe(messages[0]);
   });
 
-  it('attaches a search result group using the pending group metadata', () => {
-    const pendingGroup = { display_name: 'Shoes', value: 'shoes' };
-
-    const next = handleSearchResult(
-      { response: { results: [{ value: 'Runner' }] } },
-      pendingGroup,
-      assistantId,
-      setMessages,
-    );
-
-    expect(next).toBeNull();
-    const [, assistant] = applyUpdate(setMessages, messages);
-    expect(assistant.groups).toHaveLength(1);
-    expect(assistant.groups[0].group).toEqual(pendingGroup);
-    expect(assistant.groups[0].searchResults).toEqual([{ value: 'Runner' }]);
-  });
-
-  it('derives group metadata from the payload when none is pending', () => {
+  it('attaches a pod named by its title', () => {
     handleSearchResult(
       {
-        response: { search_request: { display_name: 'Boots', search_term: 'boots' }, results: [] },
+        title: 'Shoes',
+        request: { type: 'search', params: { term: 'shoes' } },
+        response: { results: [{ value: 'Runner' }] },
       },
-      null,
       assistantId,
       setMessages,
     );
 
     const [, assistant] = applyUpdate(setMessages, messages);
-    expect(assistant.groups[0].group).toEqual({ display_name: 'Boots', value: 'boots' });
+    expect(assistant.groups).toHaveLength(1);
+    expect(assistant.groups[0].group).toMatchObject({ display_name: 'Shoes', value: 'shoes' });
+    expect(assistant.groups[0].searchResults).toEqual([{ value: 'Runner' }]);
   });
 
   it('marks the message as errored on a server error', () => {

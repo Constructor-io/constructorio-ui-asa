@@ -5,7 +5,10 @@ import {
   ConstructorClientOptions,
   Nullable,
 } from '@constructor-io/constructorio-client-javascript/lib/types';
-import { IAgentParameters } from '@constructor-io/constructorio-client-javascript/lib/types/agent';
+import {
+  AgentInsightsPageContext,
+  IAgentParameters,
+} from '@constructor-io/constructorio-client-javascript/lib/types/agent';
 import {
   ComponentOverrideProps,
   CarouselOverrides,
@@ -42,6 +45,11 @@ export interface AsaContextValue {
 
 export interface RequestConfigs extends IAgentParameters {
   intent?: string;
+  /**
+   * Where the shopper is chatting from. Defaults to `{ pageType: 'home' }`; any field you set
+   * replaces the default.
+   */
+  pageContext?: AgentInsightsPageContext;
 }
 
 export interface Formatters {
@@ -210,11 +218,11 @@ export interface CheckoutTrigger {
 }
 
 /**
- * Echoed CIO search API request from a `search_result` SSE event — the parameters the
- * backend used to fetch this pod's results.
+ * Echoed CIO search API request from an `item_results` stream event (its `request.params`
+ * plus `request.ids`) — the parameters the backend used to fetch this pod's results.
  *
  * Several pod types (keyword search, category browse, recommendations, bestsellers) all
- * arrive as `search_result` events, and nothing at the event level distinguishes them.
+ * arrive as `item_results` events, and nothing at the event level distinguishes them.
  * This request is the only place a consumer can tell them apart:
  * - `term` non-empty -> keyword pod; route to a search page.
  * - `term` empty with `browse_filter_name`/`browse_filter_value` -> category pod; route to

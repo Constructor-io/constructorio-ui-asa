@@ -14,6 +14,7 @@ import { AsaContext } from '../../src/hooks/useCioAsaContext';
 import * as formatters from '../../src/utils/formatters';
 import * as urlHelpers from '../../src/utils/urlHelpers';
 import {
+  chatRequest,
   createControllableStream,
   createEventStream,
   createMockCioClient,
@@ -162,7 +163,7 @@ function createStartedThenPendingStream(threadId?: string) {
             sent = true;
             return Promise.resolve({
               done: false,
-              value: { type: 'start', data: threadId ? { thread_id: threadId } : {} },
+              value: { event: 'start', data: threadId ? { thread_id: threadId } : {} },
             });
           }
           return new Promise<never>(() => {});
@@ -175,13 +176,13 @@ function createStartedThenPendingStream(threadId?: string) {
 }
 
 const startEvent = (threadId: string): StreamEvent => ({
-  type: 'start',
+  event: 'start',
   data: { thread_id: threadId },
 });
 
 describe('useAsaResults persistence', () => {
   it('keeps the initialThreadId seed under StrictMode when persistence is off', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    const { client, getChatInsights } = createMockCioClient({ events: [] });
     const { result } = renderHook(() => useAsaResults({ initialThreadId: 'thread-seed' }), {
       wrapper: ({ children }) => (
         <React.StrictMode>
@@ -193,10 +194,7 @@ describe('useAsaResults persistence', () => {
     });
 
     act(() => result.current.sendMessage('hello'));
-    expect(getAgentResultsStream).toHaveBeenCalledWith('hello', {
-      domain: 'chatbot',
-      threadId: 'thread-seed',
-    });
+    expect(getChatInsights).toHaveBeenCalledWith(chatRequest('hello', { threadId: 'thread-seed' }));
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
@@ -209,7 +207,7 @@ describe('useAsaResults persistence', () => {
   });
 
   it('restores the most recent thread and continues it on the server', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    const { client, getChatInsights } = createMockCioClient({ events: [] });
     const { store } = createMemoryPersistence([
       { ...persisted('older', [userMsg('u0', 'old'), aiMsg('a0', 'old answer')]), updatedAt: 1 },
       persisted('thread-recent', [userMsg('u1', 'shoes'), aiMsg('a1', 'Here are shoes')]),
@@ -222,10 +220,9 @@ describe('useAsaResults persistence', () => {
     expect(result.current.messages.map((m) => m.text)).toEqual(['shoes', 'Here are shoes']);
 
     act(() => result.current.sendMessage('cheaper'));
-    expect(getAgentResultsStream).toHaveBeenCalledWith('cheaper', {
-      domain: 'chatbot',
-      threadId: 'thread-recent',
-    });
+    expect(getChatInsights).toHaveBeenCalledWith(
+      chatRequest('cheaper', { threadId: 'thread-recent' }),
+    );
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
@@ -284,7 +281,7 @@ describe('useAsaResults persistence', () => {
   });
 
   it('does not send a local thread id to the server', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    const { client, getChatInsights } = createMockCioClient({ events: [] });
     const { store } = createMemoryPersistence([
       persisted('local-abc', [userMsg('u1', 'a'), aiMsg('a1', 'b')]),
     ]);
@@ -292,13 +289,13 @@ describe('useAsaResults persistence', () => {
     await waitFor(() => expect(result.current.isHydrating).toBe(false));
 
     act(() => result.current.sendMessage('next'));
-    expect(getAgentResultsStream).toHaveBeenCalledWith('next', { domain: 'chatbot' });
+    expect(getChatInsights).toHaveBeenCalledWith(chatRequest('next'));
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
   it('saves the transcript under the server thread id once a turn completes', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('thread-xyz'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-xyz'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store } = createMemoryPersistence();
     const { result } = renderWithPersistence(client, store);
@@ -331,7 +328,7 @@ describe('useAsaResults persistence', () => {
   };
   const productEvents: StreamEvent[] = [
     startEvent('thread-products'),
-    { type: 'search_result', data: { response: { results: [productItem] } } },
+    { event: 'item_results', data: { response: { results: [productItem] } } },
   ];
 
   it('stores the product cards, not the raw items, and keeps the raw items on screen', async () => {
@@ -394,7 +391,9 @@ describe('useAsaResults persistence', () => {
   });
 
   it('saves under a generated local id when the domain is not conversational', async () => {
-    const { client } = createMockCioClient({ events: [{ type: 'message', data: { text: 'Hi' } }] });
+    const { client } = createMockCioClient({
+      events: [{ event: 'message', data: { text: 'Hi' } }],
+    });
     const { store } = createMemoryPersistence();
     const { result } = renderWithPersistence(client, store);
     await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -411,11 +410,11 @@ describe('useAsaResults persistence', () => {
   });
 
   it('keeps the local record until the re-keyed save is confirmed, then removes it', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({
-      events: [startEvent('srv'), { type: 'message', data: { text: 'second' } }],
+    const { client, getChatInsights } = createMockCioClient({
+      events: [startEvent('srv'), { event: 'message', data: { text: 'second' } }],
     });
-    getAgentResultsStream.mockReturnValueOnce(
-      createEventStream([{ type: 'message', data: { text: 'first' } }]),
+    getChatInsights.mockResolvedValueOnce(
+      createEventStream([{ event: 'message', data: { text: 'first' } }]),
     );
     const { store, threads } = createMemoryPersistence();
     const { result } = renderWithPersistence(client, store);
@@ -441,7 +440,7 @@ describe('useAsaResults persistence', () => {
 
   it('keeps the local record when the re-keyed save silently did not land', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('srv'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('srv'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store } = createMemoryPersistence([
       persisted('local-old', [userMsg('u1', 'q'), aiMsg('a1', 'a')]),
@@ -461,7 +460,7 @@ describe('useAsaResults persistence', () => {
 
   it('clearHistory also deletes the local record a re-keyed save could not retire', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('srv'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('srv'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store, threads } = createMemoryPersistence([
       persisted('local-old', [userMsg('u1', 'q'), aiMsg('a1', 'a')]),
@@ -486,7 +485,7 @@ describe('useAsaResults persistence', () => {
 
   it('keeps the local record of a conversation the user has left when it could not be retired', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('srv'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('srv'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store } = createMemoryPersistence([
       persisted('local-old', [userMsg('u1', 'q'), aiMsg('a1', 'a')]),
@@ -544,7 +543,7 @@ describe('useAsaResults persistence', () => {
 
   it('writes synchronously on pagehide when a settled turn is still waiting for its write', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('t'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('t'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store } = createMemoryPersistence();
     store.saveThread.mockImplementation(() => new Promise<void>(() => {}));
@@ -565,7 +564,7 @@ describe('useAsaResults persistence', () => {
 
   it('writes synchronously on pagehide when the last save did not land', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('t'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('t'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store } = createMemoryPersistence();
     store.saveThread.mockImplementation(async () => {});
@@ -641,9 +640,9 @@ describe('useAsaResults persistence', () => {
 
   describe('answers that go on after the chat unmounts', () => {
     async function unmountMidAnswer() {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store, threads } = createMemoryPersistence();
       const { result, unmount } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -651,7 +650,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.sendMessage('hello'));
       await act(async () => {
         pending.push(startEvent('t'));
-        pending.push({ type: 'message', data: { text: 'Hello' } });
+        pending.push({ event: 'message', data: { text: 'Hello' } });
       });
       await waitFor(() => expect(result.current.messages[1]?.text).toBe('Hello'));
       unmount();
@@ -665,7 +664,7 @@ describe('useAsaResults persistence', () => {
       const { pending, threads } = await unmountMidAnswer();
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'there' } });
+        pending.push({ event: 'message', data: { text: 'there' } });
         pending.end();
       });
 
@@ -687,7 +686,7 @@ describe('useAsaResults persistence', () => {
       expect(result.current.canAbort).toBe(true);
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'again' } });
+        pending.push({ event: 'message', data: { text: 'again' } });
         pending.end();
       });
 
@@ -718,9 +717,9 @@ describe('useAsaResults persistence', () => {
 
   describe('abort', () => {
     it('stores the cancelled turn with its partial answer settled', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store } = createMemoryPersistence();
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -728,7 +727,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.sendMessage('hello'));
       await act(async () => {
         pending.push(startEvent('t'));
-        pending.push({ type: 'message', data: { text: 'partial' } });
+        pending.push({ event: 'message', data: { text: 'partial' } });
       });
       await waitFor(() => expect(result.current.messages[1]?.text).toBe('partial'));
 
@@ -749,9 +748,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('leaves no in-flight record when the cancelled answer had streamed nothing', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store } = createMemoryPersistence();
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -776,10 +775,10 @@ describe('useAsaResults persistence', () => {
     it('does not leave the dropped reply behind in the real store', async () => {
       const KEY = 'cio-asa:chat:v1:key_test:chatbot';
       window.sessionStorage.clear();
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       (client as unknown as { options: object }).options = { apiKey: 'key_test' };
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const hook = renderHook(() => useAsaResults(), {
         wrapper: ({ children }) => (
           <CioAsaProvider
@@ -809,9 +808,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('keeps the thread, so the next message continues the same conversation', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store } = createMemoryPersistence();
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -821,10 +820,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.abort());
 
       act(() => result.current.sendMessage('again'));
-      expect(getAgentResultsStream).toHaveBeenLastCalledWith('again', {
-        domain: 'chatbot',
-        threadId: 't',
-      });
+      expect(getChatInsights).toHaveBeenLastCalledWith(chatRequest('again', { threadId: 't' }));
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
     });
   });
@@ -915,9 +911,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('stops its own answer when another tab asks for it', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store, threads, abortFromOtherTab } = createMemoryPersistence([], true, true);
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -925,7 +921,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.sendMessage('hello'));
       await act(async () => {
         pending.push(startEvent('t'));
-        pending.push({ type: 'message', data: { text: 'partial' } });
+        pending.push({ event: 'message', data: { text: 'partial' } });
       });
       await waitFor(() => expect(result.current.messages[1]?.text).toBe('partial'));
       const assistantId = result.current.messages[1].id;
@@ -946,9 +942,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('stops an answer going on in the background when another tab asks for it', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store, threads, abortFromOtherTab, abortListeners } = createMemoryPersistence(
         [],
         true,
@@ -973,7 +969,7 @@ describe('useAsaResults persistence', () => {
   });
 
   it('saves failed turns too, so an error is visible after reload', async () => {
-    const { client } = createMockCioClient({ events: [{ type: 'server_error' }] });
+    const { client } = createMockCioClient({ events: [{ event: 'server_error' }] });
     const { store } = createMemoryPersistence();
     const { result } = renderWithPersistence(client, store);
     await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -985,7 +981,7 @@ describe('useAsaResults persistence', () => {
   });
 
   it('clearHistory deletes the stored thread and starts fresh', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({
+    const { client, getChatInsights } = createMockCioClient({
       events: [startEvent('thread-xyz')],
     });
     const { store } = createMemoryPersistence([
@@ -1000,13 +996,13 @@ describe('useAsaResults persistence', () => {
     await waitFor(() => expect(store.deleteThread).toHaveBeenCalledWith('thread-xyz'));
 
     act(() => result.current.sendMessage('new'));
-    expect(getAgentResultsStream).toHaveBeenCalledWith('new', { domain: 'chatbot' });
+    expect(getChatInsights).toHaveBeenCalledWith(chatRequest('new'));
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
   it('clearHistory waits for a pending save so the deleted thread does not come back', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('t'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('t'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store, threads } = createMemoryPersistence();
     let releaseSave: () => void = () => {};
@@ -1052,33 +1048,32 @@ describe('useAsaResults persistence', () => {
   });
 
   it('still seeds the thread id when initialThreadId has no stored transcript', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    const { client, getChatInsights } = createMockCioClient({ events: [] });
     const { store } = createMemoryPersistence();
     const { result } = renderWithPersistence(client, store, 'thread-seed');
     await waitFor(() => expect(result.current.isHydrating).toBe(false));
 
     expect(result.current.messages).toEqual([]);
     act(() => result.current.sendMessage('hello'));
-    expect(getAgentResultsStream).toHaveBeenCalledWith('hello', {
-      domain: 'chatbot',
-      threadId: 'thread-seed',
-    });
+    expect(getChatInsights).toHaveBeenCalledWith(chatRequest('hello', { threadId: 'thread-seed' }));
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
   it('never sends a local initialThreadId to the agent when nothing is stored for it', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    const { client, getChatInsights } = createMockCioClient({ events: [] });
     const { store } = createMemoryPersistence();
     const { result } = renderWithPersistence(client, store, 'local-gone');
     await waitFor(() => expect(result.current.isHydrating).toBe(false));
 
     act(() => result.current.sendMessage('hello'));
-    expect(getAgentResultsStream).toHaveBeenCalledWith('hello', { domain: 'chatbot' });
+    expect(getChatInsights).toHaveBeenCalledWith(chatRequest('hello'));
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
   it('continues message ids after the highest restored one', async () => {
-    const { client } = createMockCioClient({ events: [{ type: 'message', data: { text: 'Hi' } }] });
+    const { client } = createMockCioClient({
+      events: [{ event: 'message', data: { text: 'Hi' } }],
+    });
     const { store } = createMemoryPersistence([
       persisted('t1', [
         { ...userMsg('msg-41-1', 'q'), id: 'msg-41-1' },
@@ -1098,7 +1093,9 @@ describe('useAsaResults persistence', () => {
   });
 
   it('does not overwrite a conversation the user started before a slow load finished', async () => {
-    const { client } = createMockCioClient({ events: [{ type: 'message', data: { text: 'Hi' } }] });
+    const { client } = createMockCioClient({
+      events: [{ event: 'message', data: { text: 'Hi' } }],
+    });
     const { store } = createMemoryPersistence([
       persisted('t1', [userMsg('u1', 'stale'), aiMsg('a1', 'stale answer')]),
     ]);
@@ -1127,7 +1124,7 @@ describe('useAsaResults persistence', () => {
 
   it('keeps a message sent while the thread list was still loading', async () => {
     const { client } = createMockCioClient({
-      events: [startEvent('thread-new'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-new'), { event: 'message', data: { text: 'Hi' } }],
     });
     const { store } = createMemoryPersistence([
       persisted('old', [userMsg('u1', 'old q'), aiMsg('a1', 'old a')]),
@@ -1166,7 +1163,7 @@ describe('useAsaResults persistence', () => {
   it('keeps a guest in window.sessionStorage keyed by api key and domain when persistence is true', async () => {
     window.sessionStorage.clear();
     const { client } = createMockCioClient({
-      events: [startEvent('thread-ls'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-ls'), { event: 'message', data: { text: 'Hi' } }],
     });
     (client as unknown as { options: { apiKey: string } }).options = { apiKey: 'key_test' };
     const { result } = renderWithPersistence(client, true);
@@ -1202,7 +1199,7 @@ describe('useAsaResults persistence', () => {
     });
 
     it('switchThread loads another stored conversation and continues its server thread', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { store } = createMemoryPersistence([
         persisted('latest', [userMsg('u1', 'latest q'), aiMsg('a1', 'latest a')]),
         { ...persisted('older', [userMsg('u2', 'older q'), aiMsg('a2', 'older a')]), updatedAt: 1 },
@@ -1218,15 +1215,12 @@ describe('useAsaResults persistence', () => {
       expect(store.deleteThread).not.toHaveBeenCalled();
 
       act(() => result.current.sendMessage('more'));
-      expect(getAgentResultsStream).toHaveBeenCalledWith('more', {
-        domain: 'chatbot',
-        threadId: 'older',
-      });
+      expect(getChatInsights).toHaveBeenCalledWith(chatRequest('more', { threadId: 'older' }));
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
     });
 
     it('sendMessage with a stored threadId loads that conversation and continues it', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { store } = createMemoryPersistence([
         persisted('latest', [userMsg('u1', 'latest q'), aiMsg('a1', 'latest a')]),
         { ...persisted('older', [userMsg('u2', 'older q'), aiMsg('a2', 'older a')]), updatedAt: 1 },
@@ -1237,10 +1231,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.sendMessage('more', 'external', { threadId: 'older' }));
 
       await waitFor(() =>
-        expect(getAgentResultsStream).toHaveBeenCalledWith('more', {
-          domain: 'chatbot',
-          threadId: 'older',
-        }),
+        expect(getChatInsights).toHaveBeenCalledWith(chatRequest('more', { threadId: 'older' })),
       );
       expect(result.current.messages.map((m) => m.text).slice(0, 3)).toEqual([
         'older q',
@@ -1251,7 +1242,7 @@ describe('useAsaResults persistence', () => {
     });
 
     it('sendMessage with a threadId not in storage continues it on the server', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { store } = createMemoryPersistence([
         persisted('latest', [userMsg('u1', 'latest q'), aiMsg('a1', 'latest a')]),
       ]);
@@ -1261,10 +1252,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.sendMessage('hi', 'external', { threadId: 'thread-ext' }));
 
       await waitFor(() =>
-        expect(getAgentResultsStream).toHaveBeenCalledWith('hi', {
-          domain: 'chatbot',
-          threadId: 'thread-ext',
-        }),
+        expect(getChatInsights).toHaveBeenCalledWith(chatRequest('hi', { threadId: 'thread-ext' })),
       );
       expect(result.current.messages[0]).toMatchObject({ role: 'user', text: 'hi' });
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
@@ -1287,7 +1275,7 @@ describe('useAsaResults persistence', () => {
 
     it('does not let a pending switchThread load land on a turn sent meanwhile', async () => {
       const { client } = createMockCioClient({
-        events: [startEvent('fresh'), { type: 'message', data: { text: 'Hi' } }],
+        events: [startEvent('fresh'), { event: 'message', data: { text: 'Hi' } }],
       });
       const other = persisted('other', [userMsg('u1', 'other q'), aiMsg('a1', 'other a')]);
       const { store } = createMemoryPersistence([other]);
@@ -1321,8 +1309,8 @@ describe('useAsaResults persistence', () => {
     });
 
     it('newThread keeps the current conversation in storage and lists both afterwards', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [startEvent('thread-2'), { type: 'message', data: { text: 'second' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [startEvent('thread-2'), { event: 'message', data: { text: 'second' } }],
       });
       const { store } = createMemoryPersistence([
         persisted('thread-1', [userMsg('u1', 'first q'), aiMsg('a1', 'first a')]),
@@ -1336,7 +1324,7 @@ describe('useAsaResults persistence', () => {
       expect(store.deleteThread).not.toHaveBeenCalled();
 
       act(() => result.current.sendMessage('new q'));
-      expect(getAgentResultsStream).toHaveBeenCalledWith('new q', { domain: 'chatbot' });
+      expect(getChatInsights).toHaveBeenCalledWith(chatRequest('new q'));
       await waitFor(() => expect(result.current.activeThreadId).toBe('thread-2'));
       await waitFor(() =>
         expect(result.current.threads.map((t) => t.threadId).sort()).toEqual([
@@ -1347,9 +1335,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('newThread mid-answer lets the answer finish in the background', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store, threads } = createMemoryPersistence();
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -1364,7 +1352,7 @@ describe('useAsaResults persistence', () => {
       await waitFor(() => expect(result.current.threads.map((t) => t.inFlight)).toEqual([true]));
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'Hi' } });
+        pending.push({ event: 'message', data: { text: 'Hi' } });
         pending.end();
       });
 
@@ -1377,9 +1365,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('re-keys a background answer whose thread id arrives after the chat moved on', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store, threads } = createMemoryPersistence();
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -1392,7 +1380,7 @@ describe('useAsaResults persistence', () => {
 
       await act(async () => {
         pending.push(startEvent('t'));
-        pending.push({ type: 'message', data: { text: 'Hi' } });
+        pending.push({ event: 'message', data: { text: 'Hi' } });
         pending.end();
       });
 
@@ -1405,9 +1393,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('retires a local copy of a background answer on its next save when the first delete fails', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store, threads } = createMemoryPersistence();
       store.deleteThread.mockImplementationOnce(async () => {});
       const { result } = renderWithPersistence(client, store);
@@ -1423,7 +1411,7 @@ describe('useAsaResults persistence', () => {
       expect(threads.has(localId)).toBe(true);
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'Hi' } });
+        pending.push({ event: 'message', data: { text: 'Hi' } });
         pending.end();
       });
 
@@ -1433,9 +1421,9 @@ describe('useAsaResults persistence', () => {
     });
 
     function renderMidAnswerElsewhere() {
-      const { client, getAgentResultsStream, tracker } = createMockCioClient({ events: [] });
+      const { client, getChatInsights, tracker } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store } = createMemoryPersistence([
         persisted('other', [userMsg('u1', 'other q'), aiMsg('a1', 'other a')]),
       ]);
@@ -1463,7 +1451,7 @@ describe('useAsaResults persistence', () => {
       await askThenSwitch();
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'Here are some shoes' } });
+        pending.push({ event: 'message', data: { text: 'Here are some shoes' } });
         pending.end();
       });
       await waitFor(async () =>
@@ -1483,7 +1471,7 @@ describe('useAsaResults persistence', () => {
       await askThenSwitch();
 
       await act(async () =>
-        pending.push({ type: 'message', data: { text: 'Here are some shoes.' } }),
+        pending.push({ event: 'message', data: { text: 'Here are some shoes.' } }),
       );
       await act(() => result.current.switchThread('t'));
       expect(result.current.messages[1]).toMatchObject({
@@ -1494,7 +1482,7 @@ describe('useAsaResults persistence', () => {
       expect(result.current.canAbort).toBe(true);
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'Pick a size.' } });
+        pending.push({ event: 'message', data: { text: 'Pick a size.' } });
         pending.end();
       });
 
@@ -1516,7 +1504,7 @@ describe('useAsaResults persistence', () => {
       await askThenSwitch();
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'Here are some shoes' } });
+        pending.push({ event: 'message', data: { text: 'Here are some shoes' } });
         pending.end();
       });
 
@@ -1527,9 +1515,9 @@ describe('useAsaResults persistence', () => {
     });
 
     it('stores a background answer settled on pagehide', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       const { store } = createMemoryPersistence();
       const saveThreadSync = jest.fn();
       const { result } = renderWithPersistence(client, { ...store, saveThreadSync });
@@ -1538,7 +1526,7 @@ describe('useAsaResults persistence', () => {
       act(() => result.current.sendMessage('hello'));
       await act(async () => {
         pending.push(startEvent('t'));
-        pending.push({ type: 'message', data: { text: 'partial' } });
+        pending.push({ event: 'message', data: { text: 'partial' } });
       });
       await waitFor(() => expect(result.current.messages[1]?.text).toBe('partial'));
       act(() => result.current.newThread());
@@ -1558,7 +1546,7 @@ describe('useAsaResults persistence', () => {
 
     it('newThread and switchThread are safe without persistence', async () => {
       const { client } = createMockCioClient({
-        events: [startEvent('t'), { type: 'message', data: { text: 'Hi' } }],
+        events: [startEvent('t'), { event: 'message', data: { text: 'Hi' } }],
       });
       const { result } = renderWithPersistence(client, undefined);
       act(() => result.current.sendMessage('hello'));
@@ -1632,7 +1620,7 @@ describe('useAsaResults persistence', () => {
             : real.saveThread(chat),
       };
       const { client } = createMockCioClient({
-        events: [startEvent('t'), { type: 'message', data: { text: 'Hi' } }],
+        events: [startEvent('t'), { event: 'message', data: { text: 'Hi' } }],
       });
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
@@ -1665,7 +1653,7 @@ describe('useAsaResults persistence', () => {
       const store = createLocalStoragePersistence({ storage, namespace: 'x' });
       const otherTab = createLocalStoragePersistence({ storage, namespace: 'x' });
       const pending = createControllableStream();
-      const { client, getAgentResultsStream } = createMockCioClient({ stream: pending.stream });
+      const { client, getChatInsights } = createMockCioClient({ stream: pending.stream });
       const { result } = renderWithPersistence(client, store);
       await waitFor(() => expect(result.current.isHydrating).toBe(false));
 
@@ -1681,7 +1669,7 @@ describe('useAsaResults persistence', () => {
       act(() => {
         window.dispatchEvent(new StorageEvent('storage', { key: 'cio-asa:chat:v1:x' }));
       });
-      act(() => pending.push({ type: 'message', data: { text: 'Hi' } }));
+      act(() => pending.push({ event: 'message', data: { text: 'Hi' } }));
       act(() => pending.end());
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
 
@@ -1691,8 +1679,8 @@ describe('useAsaResults persistence', () => {
         ),
       );
 
-      getAgentResultsStream.mockReturnValueOnce(
-        createEventStream([startEvent('t'), { type: 'message', data: { text: 'Again' } }]),
+      getChatInsights.mockResolvedValueOnce(
+        createEventStream([startEvent('t'), { event: 'message', data: { text: 'Again' } }]),
       );
       act(() => result.current.sendMessage('next'));
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
@@ -1844,7 +1832,7 @@ describe('useAsaResults persistence', () => {
     });
 
     it('refuses to send while the thread is streaming in another tab', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { store } = createMemoryPersistence([
         {
           ...persisted('fresh', [userMsg('u1', 'q'), aiMsg('a1', '', 'loading')]),
@@ -1859,7 +1847,7 @@ describe('useAsaResults persistence', () => {
 
       act(() => result.current.sendMessage('mine'));
 
-      expect(getAgentResultsStream).not.toHaveBeenCalled();
+      expect(getChatInsights).not.toHaveBeenCalled();
       expect(result.current.messages).toHaveLength(2);
     });
 
@@ -2065,7 +2053,7 @@ describe('useAsaResults persistence', () => {
 
     it('saves new turns into the new store only', async () => {
       const { client } = createMockCioClient({
-        events: [startEvent('thread-new'), { type: 'message', data: { text: 'Hi' } }],
+        events: [startEvent('thread-new'), { event: 'message', data: { text: 'Hi' } }],
       });
       const { store: storeA } = createMemoryPersistence([
         persisted('a', [userMsg('u1', 'from A'), aiMsg('a1', 'answer A')]),
@@ -2088,7 +2076,7 @@ describe('useAsaResults persistence', () => {
 
     it('does not let a slow save into the old store delay or leak into the new one', async () => {
       const { client } = createMockCioClient({
-        events: [startEvent('thread-new'), { type: 'message', data: { text: 'Hi' } }],
+        events: [startEvent('thread-new'), { event: 'message', data: { text: 'Hi' } }],
       });
       const { store: storeA } = createMemoryPersistence();
       storeA.saveThread.mockImplementation(() => new Promise<never>(() => {}));
@@ -2112,11 +2100,11 @@ describe('useAsaResults persistence', () => {
     });
 
     it('does not carry a leftover from a save that finished after the store switch', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [startEvent('srv'), { type: 'message', data: { text: 'Hi' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [startEvent('srv'), { event: 'message', data: { text: 'Hi' } }],
       });
-      getAgentResultsStream.mockReturnValueOnce(
-        createEventStream([{ type: 'message', data: { text: 'Hi' } }]),
+      getChatInsights.mockResolvedValueOnce(
+        createEventStream([{ event: 'message', data: { text: 'Hi' } }]),
       );
       const { store: storeA } = createMemoryPersistence();
       const { store: storeB } = createMemoryPersistence();
@@ -2174,7 +2162,7 @@ describe('useAsaResults persistence', () => {
     const userKey = (id: string) => `${GUEST_KEY}:${id}`;
     const events: StreamEvent[] = [
       startEvent('thread-x'),
-      { type: 'message', data: { text: 'Hi' } },
+      { event: 'message', data: { text: 'Hi' } },
     ];
     const clientFor = (userId?: string, apiKey = 'key_test') => {
       const { client } = createMockCioClient({ events });
@@ -2219,7 +2207,7 @@ describe('useAsaResults persistence', () => {
       const hook = renderAs();
       await waitFor(() => expect(hook.result.current.isHydrating).toBe(false));
       const pending = createControllableStream();
-      (hook.client.agent.getAgentResultsStream as jest.Mock).mockReturnValueOnce(pending.stream);
+      (hook.client.agent.getChatInsights as jest.Mock).mockResolvedValueOnce(pending.stream);
       act(() => hook.result.current.sendMessage('as guest'));
       await act(async () => pending.push(startEvent('thread-bg')));
       await waitFor(() => expect(window.sessionStorage.getItem(GUEST_KEY)).toContain('thread-bg'));
@@ -2228,7 +2216,7 @@ describe('useAsaResults persistence', () => {
       hook.become('user-1');
       await waitFor(() => expect(hook.result.current.isHydrating).toBe(false));
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'late answer' } });
+        pending.push({ event: 'message', data: { text: 'late answer' } });
         pending.end();
       });
 
@@ -2452,10 +2440,10 @@ describe('useAsaResults persistence', () => {
     });
 
     it('finishes an answer that was streaming at login in the shopper history', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events });
+      const { client, getChatInsights } = createMockCioClient({ events });
       (client as unknown as { options: object }).options = { apiKey: 'key_test' };
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       let current = client;
       const hook = renderHook(() => useAsaResults(), {
         wrapper: ({ children }) => (
@@ -2479,7 +2467,7 @@ describe('useAsaResults persistence', () => {
       expect(hook.result.current.messages[0]?.text).toBe('as guest');
 
       await act(async () => {
-        pending.push({ type: 'message', data: { text: 'late answer' } });
+        pending.push({ event: 'message', data: { text: 'late answer' } });
         pending.end();
       });
       await waitFor(() => expect(hook.result.current.isStreaming).toBe(false));
@@ -2490,10 +2478,10 @@ describe('useAsaResults persistence', () => {
     });
 
     it('keeps the answer that was streaming at logout in the shopper history, settled', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events });
+      const { client, getChatInsights } = createMockCioClient({ events });
       (client as unknown as { options: object }).options = { apiKey: 'key_test', userId: 'user-1' };
       const pending = createControllableStream();
-      getAgentResultsStream.mockReturnValueOnce(pending.stream);
+      getChatInsights.mockResolvedValueOnce(pending.stream);
       let current = client;
       const hook = renderHook(() => useAsaResults(), {
         wrapper: ({ children }) => (
@@ -2510,7 +2498,7 @@ describe('useAsaResults persistence', () => {
       act(() => hook.result.current.sendMessage('as user'));
       await act(async () => {
         pending.push(startEvent('thread-x'));
-        pending.push({ type: 'message', data: { text: 'partial' } });
+        pending.push({ event: 'message', data: { text: 'partial' } });
       });
       await waitFor(() => expect(hook.result.current.messages[1]?.text).toBe('partial'));
 
@@ -2534,7 +2522,7 @@ describe('useAsaResults persistence', () => {
   it('forgets the conversation on screen when clearPersistedConversations runs in this tab', async () => {
     window.localStorage.clear();
     const { client } = createMockCioClient({
-      events: [startEvent('thread-c'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-c'), { event: 'message', data: { text: 'Hi' } }],
     });
     (client as unknown as { options: object }).options = { apiKey: 'key_test' };
     const { result } = renderHook(() => useAsaResults(), {
@@ -2572,7 +2560,7 @@ describe('useAsaResults persistence', () => {
   it('escapes namespace parts so ids containing the separator cannot collide', async () => {
     window.localStorage.clear();
     const { client } = createMockCioClient({
-      events: [startEvent('thread-esc'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-esc'), { event: 'message', data: { text: 'Hi' } }],
     });
     (client as unknown as { options: object }).options = { apiKey: 'key_test', userId: 'a:b' };
     const { result } = renderWithPersistence(client, true);
@@ -2592,7 +2580,7 @@ describe('useAsaResults persistence', () => {
   it('scopes the built-in storage key by a numeric user id of 0 too', async () => {
     window.localStorage.clear();
     const { client } = createMockCioClient({
-      events: [startEvent('thread-z'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-z'), { event: 'message', data: { text: 'Hi' } }],
     });
     (client as unknown as { options: Record<string, unknown> }).options = {
       apiKey: 'key_test',
@@ -2615,7 +2603,7 @@ describe('useAsaResults persistence', () => {
   it('scopes the built-in storage key by the userId prop', async () => {
     window.localStorage.clear();
     const { client } = createMockCioClient({
-      events: [startEvent('thread-u'), { type: 'message', data: { text: 'Hi' } }],
+      events: [startEvent('thread-u'), { event: 'message', data: { text: 'Hi' } }],
     });
     (client as unknown as { options: Record<string, unknown> }).options = {
       apiKey: 'key_test',
