@@ -22,16 +22,16 @@ function harness() {
   return { assistant: () => messages[0], setMessages, callbacks };
 }
 
-const message = (text: string): StreamEvent => ({ type: 'message', data: { text } });
+const message = (text: string): StreamEvent => ({ event: 'message', data: { text } });
 
 describe('readAgentStream', () => {
   it('passes the route of a routed answer to onFinish', async () => {
     const { setMessages, callbacks } = harness();
     const stream = createEventStream([
-      { type: 'message', data: { text: 'Contact us', route: 'customer_support' } },
+      { event: 'message', data: { text: 'Contact us', route: 'customer_support' } },
     ]);
 
-    await readAgentStream(stream, 'a1', setMessages, callbacks).done;
+    await readAgentStream(Promise.resolve(stream), 'a1', setMessages, callbacks).done;
 
     expect(callbacks.onFinish).toHaveBeenCalledWith({
       searchResultCount: 0,
@@ -42,13 +42,21 @@ describe('readAgentStream', () => {
   it('reports start, first content and a normal finish', async () => {
     const { assistant, setMessages, callbacks } = harness();
     const stream = createEventStream([
-      { type: 'start', data: { thread_id: 't1', intent_result_id: 'ir1' } },
-      { type: 'group', data: { display_name: 'Shoes', value: 'shoes' } },
-      { type: 'search_result', data: { response: { results: [{ id: 1 }] } } },
+      { event: 'start', data: { thread_id: 't1', result_id: 'ir1' } },
+      {
+        event: 'item_results',
+        data: {
+          result_id: 'ir1',
+          title: 'Shoes',
+          request: { type: 'search', params: { term: 'shoes' } },
+          response: { results: [{ id: 1 }] },
+        },
+      },
       message('Hi'),
+      { event: 'end', data: { result_id: 'ir1' } },
     ]);
 
-    await readAgentStream(stream, 'a1', setMessages, callbacks).done;
+    await readAgentStream(Promise.resolve(stream), 'a1', setMessages, callbacks).done;
 
     expect(callbacks.onStart).toHaveBeenCalledWith('t1');
     expect(callbacks.onLoadStart).toHaveBeenCalledTimes(1);
@@ -63,26 +71,28 @@ describe('readAgentStream', () => {
       threadId: 't1',
       intentResultId: 'ir1',
     });
-    expect(assistant().groups?.[0].group).toEqual({ display_name: 'Shoes', value: 'shoes' });
+    expect(assistant().groups?.[0].group).toMatchObject({ display_name: 'Shoes' });
   });
 
-  it('accepts the legacy group event shape', async () => {
+  it('ignores keep-alive and quiz events', async () => {
     const { assistant, setMessages, callbacks } = harness();
     const stream = createEventStream([
-      { type: 'group', data: { group: 'Shoes' } } as unknown as StreamEvent,
-      { type: 'search_result', data: { response: { results: [] } } },
+      { event: 'ping', data: {} },
+      { event: 'clarification_quiz', data: { result_id: 'ir1', thread_id: 't1' } },
+      message('Hi'),
+      { event: 'end', data: { result_id: 'ir1' } },
     ]);
 
-    await readAgentStream(stream, 'a1', setMessages, callbacks).done;
+    await readAgentStream(Promise.resolve(stream), 'a1', setMessages, callbacks).done;
 
-    expect(assistant().groups?.[0].group).toEqual({ display_name: 'Shoes', value: 'Shoes' });
+    expect(assistant()).toMatchObject({ status: 'done', text: 'Hi' });
   });
 
   it('marks the answer failed on a server error and stops reading', async () => {
     const { assistant, setMessages, callbacks } = harness();
-    const stream = createEventStream([{ type: 'server_error', data: {} }, message('late')]);
+    const stream = createEventStream([{ event: 'server_error', data: {} }, message('late')]);
 
-    await readAgentStream(stream, 'a1', setMessages, callbacks).done;
+    await readAgentStream(Promise.resolve(stream), 'a1', setMessages, callbacks).done;
 
     expect(assistant().status).toBe('error');
     expect(assistant().text).toBe('');
@@ -92,7 +102,8 @@ describe('readAgentStream', () => {
   it('marks the answer failed when the stream throws', async () => {
     const { assistant, setMessages, callbacks } = harness();
 
-    await readAgentStream(createErroringStream(), 'a1', setMessages, callbacks).done;
+    await readAgentStream(Promise.resolve(createErroringStream()), 'a1', setMessages, callbacks)
+      .done;
 
     expect(assistant().status).toBe('error');
     expect(callbacks.onFinish).not.toHaveBeenCalled();
@@ -112,7 +123,7 @@ describe('readAgentStream', () => {
       },
     });
 
-    const handle = readAgentStream(stream, 'a1', setMessages, callbacks);
+    const handle = readAgentStream(Promise.resolve(stream), 'a1', setMessages, callbacks);
     handle.cancel();
     release();
     await handle.done;

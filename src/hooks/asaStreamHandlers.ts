@@ -25,40 +25,35 @@ export function updateMessageById(
   setMessages((prev) => prev.map((msg) => (msg.id === id ? patch(msg) : msg)));
 }
 
-export function handleSearchResult(
-  data: any,
-  pendingGroup: ResultGroupMeta | null,
-  assistantId: string,
-  setMessages: MessageUpdater,
-): ResultGroupMeta | null {
-  const baseGroup: ResultGroupMeta = pendingGroup ?? {
-    display_name: data?.response?.search_request?.display_name ?? data?.title ?? '',
-    value: data?.response?.search_request?.search_term ?? data?.title ?? '',
-  };
-  // The echoed CIO request arrives on the `search_result` event, not on the preceding `group`
-  // event, so it is merged in regardless of how the group resolved. Consumers branch on
-  // `data.request.term` in `onViewMore` to build the destination URL.
-  const resolvedGroup: ResultGroupMeta = {
-    ...baseGroup,
-    ...(data?.request && {
-      data: { ...baseGroup.data, request: omitInternalRequestFields(data.request) },
+export function handleSearchResult(data: any, assistantId: string, setMessages: MessageUpdater) {
+  const request = data?.request;
+  const group: ResultGroupMeta = {
+    display_name: data?.title ?? '',
+    value: request?.params?.term || data?.title || '',
+    // Consumers branch on `data.request.term` in `onViewMore` to build the destination URL, so
+    // the request is flattened back to the `/v1/intent` shape: its params plus `ids`.
+    ...(request && {
+      data: {
+        request: omitInternalRequestFields({
+          ...request.params,
+          ...(request.ids && { ids: request.ids }),
+        }),
+      },
     }),
   };
   const results = data?.response?.results ?? (data?.results ? data.results : [data]);
-  // `result_id` is unique per search_result event; `intent_result_id` is shared across
-  // the stream. Both sit at the top level of the SSE event payload.
+  // The pod's own id is `response.result_id`; the top-level `result_id` is the turn's id.
   const newGroup: ResultGroup = {
-    group: resolvedGroup,
+    group,
     searchResults: results,
-    ...(data?.result_id && { searchResultId: data.result_id }),
-    ...(data?.intent_result_id && { intentResultId: data.intent_result_id }),
+    ...(data?.response?.result_id && { searchResultId: data.response.result_id }),
+    ...(data?.result_id && { intentResultId: data.result_id }),
   };
   updateMessageById(setMessages, assistantId, (msg) => ({
     ...msg,
     status: 'streaming',
     groups: [...(msg.groups || []), newGroup],
   }));
-  return null;
 }
 
 /** Returns the message's `route`, e.g. `'customer_support'`, when the agent routed it. */

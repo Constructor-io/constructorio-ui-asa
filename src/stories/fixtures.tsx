@@ -79,7 +79,7 @@ export const mockGroupsMultiple = [
   },
 ];
 
-// Mirrors what live `search_result` SSE events put on the group: the echoed CIO request, which
+// Mirrors what live `item_results` stream events put on the group: the echoed CIO request, which
 // `onViewMore` consumers branch on (`data.request`) to build a destination URL. Two pod types
 // are shown because they need different destinations and are otherwise indistinguishable — a
 // keyword pod (`term` populated) routes to a search page, a category pod (`term` empty, browsing

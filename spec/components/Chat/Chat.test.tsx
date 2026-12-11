@@ -4,11 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import Chat, { ChatHandle } from '../../../src/components/Chat/Chat';
 import CioAsaProvider from '../../../src/components/CioAsaProvider/CioAsaProvider';
-import { createMockCioClient, StreamEvent } from '../../local_examples/mockCioClient';
+import { chatRequest, createMockCioClient, StreamEvent } from '../../local_examples/mockCioClient';
 
 function renderChat(
   props: React.ComponentProps<typeof Chat> = {},
-  events: StreamEvent[] = [{ type: 'message', data: { text: 'An answer' } }],
+  events: StreamEvent[] = [{ event: 'message', data: { text: 'An answer' } }],
   ref?: React.Ref<ChatHandle>,
 ) {
   const { client } = createMockCioClient({ events });
@@ -99,7 +99,7 @@ describe('Chat', () => {
 
   it('announces a markdown reply as plain text', async () => {
     renderChat({}, [
-      { type: 'message', data: { text: '**Sure**\n\n| Item | Price |\n|---|---|\n| A | $10 |' } },
+      { event: 'message', data: { text: '**Sure**\n\n| Item | Price |\n|---|---|\n| A | $10 |' } },
     ]);
 
     const input = screen.getByRole('textbox');
@@ -111,7 +111,7 @@ describe('Chat', () => {
   });
 
   it('switches to the chat view after sending a message', async () => {
-    renderChat({}, [{ type: 'message', data: { text: 'An answer' } }]);
+    renderChat({}, [{ event: 'message', data: { text: 'An answer' } }]);
 
     const input = screen.getByRole('textbox');
     await userEvent.type(input, 'hello{Enter}');
@@ -134,7 +134,7 @@ describe('Chat', () => {
 
   it('clears history via the imperative ref handle', async () => {
     const ref = createRef<ChatHandle>();
-    renderChat({}, [{ type: 'message', data: { text: 'An answer' } }], ref);
+    renderChat({}, [{ event: 'message', data: { text: 'An answer' } }], ref);
 
     await userEvent.type(screen.getByRole('textbox'), 'hello{Enter}');
     expect(await screen.findByText('hello')).toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('Chat', () => {
 
   it('aborts an in-flight response via the imperative ref handle, keeping the conversation', async () => {
     const ref = createRef<ChatHandle>();
-    renderChatMidStream([{ type: 'message', data: { text: 'Partial ans' } }], ref);
+    renderChatMidStream([{ event: 'message', data: { text: 'Partial ans' } }], ref);
 
     await userEvent.type(screen.getByRole('textbox'), 'hello{Enter}');
     expect(await screen.findByText('Partial ans')).toBeInTheDocument();
@@ -183,7 +183,7 @@ describe('Chat', () => {
   });
 
   it('cancels from the built-in stop button when enabled, with no ref required', async () => {
-    renderChatMidStream([{ type: 'message', data: { text: 'Partial ans' } }], null, {
+    renderChatMidStream([{ event: 'message', data: { text: 'Partial ans' } }], null, {
       showStopButton: true,
     });
 
@@ -203,7 +203,7 @@ describe('Chat', () => {
 
   it('shows no stop button by default, leaving the ref as the way out', async () => {
     const ref = createRef<ChatHandle>();
-    renderChatMidStream([{ type: 'message', data: { text: 'Partial ans' } }], ref);
+    renderChatMidStream([{ event: 'message', data: { text: 'Partial ans' } }], ref);
 
     await userEvent.type(screen.getByRole('textbox'), 'hello{Enter}');
     expect(await screen.findByText('Partial ans')).toBeInTheDocument();
@@ -217,8 +217,8 @@ describe('Chat', () => {
 
   describe('prompts from the host page', () => {
     it('initialPrompt is sent once on mount, into initialThreadId, even under StrictMode', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'message', data: { text: 'An answer' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'message', data: { text: 'An answer' } }],
       });
       const onAssistantSubmit = jest.fn();
       render(
@@ -233,11 +233,10 @@ describe('Chat', () => {
       );
 
       expect(await screen.findByText('An answer')).toBeInTheDocument();
-      expect(getAgentResultsStream).toHaveBeenCalledTimes(1);
-      expect(getAgentResultsStream).toHaveBeenCalledWith('Is this waterproof?', {
-        domain: 'chatbot',
-        threadId: 'thread-ext',
-      });
+      expect(getChatInsights).toHaveBeenCalledTimes(1);
+      expect(getChatInsights).toHaveBeenCalledWith(
+        chatRequest('Is this waterproof?', { threadId: 'thread-ext' }),
+      );
       expect(onAssistantSubmit).toHaveBeenCalledWith({
         intent: 'Is this waterproof?',
         source: 'external',
@@ -246,8 +245,8 @@ describe('Chat', () => {
 
     it('ref.sendMessage sends a prompt into the given thread', async () => {
       const ref = createRef<ChatHandle>();
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'message', data: { text: 'An answer' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'message', data: { text: 'An answer' } }],
       });
       render(
         <CioAsaProvider cioClient={client} staticRequestConfigs={{ domain: 'chatbot' }}>
@@ -258,18 +257,17 @@ describe('Chat', () => {
       act(() => ref.current!.sendMessage('Compare these', { threadId: 'thread-ext' }));
 
       expect(await screen.findByText('An answer')).toBeInTheDocument();
-      expect(getAgentResultsStream).toHaveBeenCalledWith('Compare these', {
-        domain: 'chatbot',
-        threadId: 'thread-ext',
-      });
+      expect(getChatInsights).toHaveBeenCalledWith(
+        chatRequest('Compare these', { threadId: 'thread-ext' }),
+      );
     });
   });
 
   describe('follow-up refinements', () => {
     const refinementEvents: StreamEvent[] = [
-      { type: 'message', data: { text: 'Here are some picks' } },
+      { event: 'message', data: { text: 'Here are some picks' } },
       {
-        type: 'follow_up_refinement',
+        event: 'follow_up_refinement',
         data: {
           question: 'Who are you shopping for?',
           options: ["Women's styles", "Men's styles"],
@@ -286,8 +284,8 @@ describe('Chat', () => {
     });
 
     it('sends the clicked option as a follow-up in the same thread', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'start', data: { thread_id: 'thread-1' } }, ...refinementEvents],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'start', data: { thread_id: 'thread-1' } }, ...refinementEvents],
       });
       render(
         <CioAsaProvider cioClient={client} staticRequestConfigs={{ domain: 'chatbot' }}>
@@ -303,9 +301,8 @@ describe('Chat', () => {
       expect(
         await screen.findByText("Men's styles", { selector: '.cio-asa-user-message *' }),
       ).toBeInTheDocument();
-      expect(getAgentResultsStream).toHaveBeenLastCalledWith(
-        "Men's styles",
-        expect.objectContaining({ threadId: 'thread-1' }),
+      expect(getChatInsights).toHaveBeenLastCalledWith(
+        expect.objectContaining({ shopperInput: "Men's styles", threadId: 'thread-1' }),
       );
       await waitFor(() => {
         const chips = screen.getAllByRole('button', { name: "Men's styles" });
@@ -324,12 +321,14 @@ describe('Chat', () => {
 
   describe('checkout triggers', () => {
     const productEvents: StreamEvent[] = [
-      { type: 'message', data: { text: 'Here are some picks' } },
+      { event: 'message', data: { text: 'Here are some picks' } },
       {
-        type: 'search_result',
+        event: 'item_results',
         data: {
-          result_id: 'sr-1',
-          response: { results: [{ value: 'Sneaker', data: { id: 'p1', price: 120 } }] },
+          response: {
+            result_id: 'sr-1',
+            results: [{ value: 'Sneaker', data: { id: 'p1', price: 120 } }],
+          },
         },
       },
     ];
@@ -384,7 +383,7 @@ describe('Chat', () => {
     }
 
     it('tracks a typed intent with the `input` source', async () => {
-      const tracker = renderTrackedChat([{ type: 'message', data: { text: 'An answer' } }]);
+      const tracker = renderTrackedChat([{ event: 'message', data: { text: 'An answer' } }]);
 
       await userEvent.type(screen.getByRole('textbox'), 'shoes{Enter}');
 
@@ -394,7 +393,7 @@ describe('Chat', () => {
     });
 
     it('tracks a welcome-screen suggestion click with the `suggestion` source', async () => {
-      const tracker = renderTrackedChat([{ type: 'message', data: { text: 'An answer' } }], {
+      const tracker = renderTrackedChat([{ event: 'message', data: { text: 'An answer' } }], {
         initialSuggestions: ['Help me find a gift'],
       });
 
@@ -407,9 +406,9 @@ describe('Chat', () => {
 
     it('tracks a refinement option click with the `follow_up` source', async () => {
       const tracker = renderTrackedChat([
-        { type: 'message', data: { text: 'Here are some picks' } },
+        { event: 'message', data: { text: 'Here are some picks' } },
         {
-          type: 'follow_up_refinement',
+          event: 'follow_up_refinement',
           data: { question: 'Who are you shopping for?', options: ["Men's styles"] },
         },
       ]);

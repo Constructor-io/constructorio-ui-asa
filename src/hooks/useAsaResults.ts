@@ -121,16 +121,29 @@ export default function useAsaResults(options?: UseAsaResultsOptions): UseChatRe
       setIsStreaming(true);
       session.isStreaming = true;
 
-      const agentParams = { ...staticRequestConfigsRef.current };
+      const { preFilterExpression, qsParam, pageContext, ...agentParams } = {
+        ...staticRequestConfigsRef.current,
+      };
       delete agentParams.intent;
       delete agentParams.threadId;
-      const stream = withLibraryRequests(cioClient.agent).getAgentResultsStream(intent, {
+      // `/v1/agent_insights/chat` reads neither: page filters belong in `pageContext.filters`.
+      delete agentParams.filters;
+      delete agentParams.numResultsPerPage;
+      const request = withLibraryRequests(cioClient.agent).getChatInsights({
         ...agentParams,
+        shopperInput: intent,
         domain,
+        pageContext: { pageType: 'home', ...pageContext },
+        ...((qsParam || preFilterExpression) && {
+          qsParam: {
+            ...qsParam,
+            ...(preFilterExpression && { pre_filter_expression: preFilterExpression }),
+          },
+        }),
         ...(session.serverThreadId && { threadId: session.serverThreadId }),
       });
 
-      turnRef.current = startTurn(stream, assistantMessage, screenOwner, {
+      turnRef.current = startTurn(request, assistantMessage, screenOwner, {
         onLoadStart: (intentResultId) => {
           const args = { intent, intentResultId };
           trackingRef.current.trackResultLoadStarted(args);
