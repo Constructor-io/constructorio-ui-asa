@@ -46,11 +46,11 @@ describe('Chat (SSR)', () => {
   });
 
   it('does not open a stream while rendering on the server', () => {
-    const { client, getAgentResultsStream } = createMockCioClient();
+    const { client, getChatInsights } = createMockCioClient();
 
     renderServerSideWithCioAsa(<Chat />, { cioClient: client });
 
-    expect(getAgentResultsStream).not.toHaveBeenCalled();
+    expect(getChatInsights).not.toHaveBeenCalled();
   });
 
   it('requires a cioClient on the server, since an apiKey alone cannot build one', () => {
