@@ -19,7 +19,7 @@ npm 7+ installs the peer dependencies for you. With yarn, pnpm or npm 6, or on a
   {`
 | Package | Version |
 |---|---|
-| \`@constructor-io/constructorio-client-javascript\` | \`^2.93.1\` |
+| \`@constructor-io/constructorio-client-javascript\` | \`^2.96.0\` |
 | \`@constructor-io/constructorio-ui-components\` | \`^1.6.0\` |
 | \`react\`, \`react-dom\` | \`>=16.12.0\` |
 | \`tslib\` | \`^2.4.0\` |
@@ -47,6 +47,16 @@ import { CioAsaProvider } from '@constructor-io/constructorio-ui-asa';
 ```
 
 `apiKey` is your Constructor index key, from the dashboard. Already have a `ConstructorIOClient`? Pass it as `cioClient` instead. See [CioAsaProvider](?path=/docs/components-utilities-cioasaprovider--variants) for every prop.
+
+Tell the agent which page the shopper is on with `pageContext`. Without it, requests are sent as `{ pageType: 'home' }`.
+
+```jsx
+<CioAsaProvider
+  apiKey='YOUR_API_KEY'
+  staticRequestConfigs={{ domain: 'chatbot', pageContext: { pageType: 'pdp', itemId: 'SKU-123' } }}>
+  {/* your app */}
+</CioAsaProvider>
+```
 
 ## 4. Render the chat
 

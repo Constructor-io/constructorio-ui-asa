@@ -6,6 +6,7 @@ import CioAsaProvider from '../../src/components/CioAsaProvider/CioAsaProvider';
 import { LIBRARY_TAG } from '../../src/utils/libraryTag';
 import { DEMO_API_KEY } from '../../src/constants';
 import {
+  chatRequest,
   createMockCioClient,
   createPendingStream,
   StreamEvent,
@@ -35,7 +36,7 @@ describe('useAsaResults', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     const { client } = createMockCioClient({
-      events: [{ type: 'message', data: { text: 'Hi' } }],
+      events: [{ event: 'message', data: { text: 'Hi' } }],
     });
     const { result } = renderUseAsaResults(client);
 
@@ -88,41 +89,52 @@ describe('useAsaResults', () => {
 
   describe('sendMessage', () => {
     it('ignores empty / whitespace-only input', () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { result } = renderUseAsaResults(client);
 
       act(() => result.current.sendMessage('   '));
-      expect(getAgentResultsStream).not.toHaveBeenCalled();
+      expect(getChatInsights).not.toHaveBeenCalled();
       expect(result.current.messages).toHaveLength(0);
     });
 
-    it('appends a user and assistant message and calls the agent stream', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'message', data: { text: 'Hi there' } }],
+    it('appends a user and assistant message and asks for chat insights from the home page', async () => {
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'message', data: { text: 'Hi there' } }],
       });
       const { result } = renderUseAsaResults(client);
 
       act(() => result.current.sendMessage('hello'));
 
-      expect(getAgentResultsStream).toHaveBeenCalledWith('hello', { domain: 'chatbot' });
+      expect(getChatInsights).toHaveBeenCalledWith({
+        shopperInput: 'hello',
+        domain: 'chatbot',
+        pageContext: { pageType: 'home' },
+      });
       expect(result.current.messages[0]).toMatchObject({ role: 'user', text: 'hello' });
       expect(result.current.messages[1]).toMatchObject({ role: 'assistant' });
 
+      await waitFor(() => expect(result.current.messages[1].text).toBe('Hi there'));
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
     });
 
-    it('forwards all configured agent params (filters, guard, numResultsPerEvent, numResultEvents) to the stream', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    it('forwards the chat params, sends preFilterExpression through qs and drops the ones chat ignores', async () => {
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
+      const preFilterExpression = { name: 'brand', value: 'Acme' };
       const { result } = renderHook(() => useAsaResults(), {
         wrapper: ({ children }) => (
           <CioAsaProvider
             cioClient={client}
             staticRequestConfigs={{
               domain: 'chatbot',
+              intent: 'preset-intent',
               filters: { color: 'red' },
+              numResultsPerPage: 4,
+              preFilterExpression,
+              qsParam: { foo: 'bar' },
               guard: true,
               numResultsPerEvent: 6,
               numResultEvents: 1,
+              pageContext: { pageType: 'pdp', itemId: 'sku-1' },
             }}>
             {children}
           </CioAsaProvider>
@@ -131,9 +143,11 @@ describe('useAsaResults', () => {
 
       act(() => result.current.sendMessage('hello'));
 
-      expect(getAgentResultsStream).toHaveBeenCalledWith('hello', {
+      expect(getChatInsights).toHaveBeenCalledWith({
+        shopperInput: 'hello',
         domain: 'chatbot',
-        filters: { color: 'red' },
+        pageContext: { pageType: 'pdp', itemId: 'sku-1' },
+        qsParam: { foo: 'bar', pre_filter_expression: preFilterExpression },
         guard: true,
         numResultsPerEvent: 6,
         numResultEvents: 1,
@@ -142,31 +156,64 @@ describe('useAsaResults', () => {
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
     });
 
-    it('does not forward `intent` from staticRequestConfigs (it is passed as the message)', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    it('fails the turn when the request is rejected before any stream', async () => {
+      const { client, getChatInsights, tracker } = createMockCioClient();
+      getChatInsights.mockRejectedValueOnce(
+        Object.assign(new Error('Invalid page_context'), { status: 400, errors: [] }),
+      );
+      const onResultLoadFinish = jest.fn();
       const { result } = renderHook(() => useAsaResults(), {
         wrapper: ({ children }) => (
           <CioAsaProvider
             cioClient={client}
-            staticRequestConfigs={{ domain: 'chatbot', intent: 'preset-intent' }}>
+            staticRequestConfigs={{ domain: 'chatbot' }}
+            callbacks={{ onResultLoadFinish }}>
             {children}
           </CioAsaProvider>
         ),
       });
 
       act(() => result.current.sendMessage('hello'));
-
-      expect(getAgentResultsStream).toHaveBeenCalledWith('hello', { domain: 'chatbot' });
-
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
+
+      expect(result.current.messages[1].status).toBe('error');
+      expect(onResultLoadFinish).not.toHaveBeenCalled();
+      expect(tracker.trackAssistantResultLoadStarted).not.toHaveBeenCalled();
     });
 
-    it('processes a full start -> group -> search_result -> message stream', async () => {
+    it('cancels the stream as soon as it arrives when the turn was aborted first', async () => {
+      const { client, getChatInsights } = createMockCioClient();
+      const pending = createPendingStream();
+      let resolve!: (stream: ReadableStream<StreamEvent>) => void;
+      getChatInsights.mockResolvedValueOnce(
+        new Promise((r) => {
+          resolve = r;
+        }),
+      );
+      const { result } = renderUseAsaResults(client);
+
+      act(() => result.current.sendMessage('hello'));
+      act(() => result.current.abort());
+      expect(result.current.isStreaming).toBe(false);
+
+      await act(async () => resolve(pending.stream));
+
+      expect(pending.cancel).toHaveBeenCalled();
+      expect(result.current.messages).toHaveLength(1);
+    });
+
+    it('processes a full start -> item_results -> message stream', async () => {
       const events: StreamEvent[] = [
-        { type: 'start', data: { thread_id: 'thread-1' } },
-        { type: 'group', data: { display_name: 'Shoes', value: 'shoes' } },
-        { type: 'search_result', data: { response: { results: [{ value: 'Sneaker' }] } } },
-        { type: 'message', data: { text: 'Here are some shoes' } },
+        { event: 'start', data: { thread_id: 'thread-1' } },
+        {
+          event: 'item_results',
+          data: {
+            title: 'Shoes',
+            request: { type: 'search', params: { term: 'shoes' } },
+            response: { results: [{ value: 'Sneaker' }] },
+          },
+        },
+        { event: 'message', data: { text: 'Here are some shoes' } },
       ];
       const { client } = createMockCioClient({ events });
       const { result } = renderUseAsaResults(client);
@@ -179,18 +226,18 @@ describe('useAsaResults', () => {
       expect(assistant.status).toBe('done');
       expect(assistant.text).toBe('Here are some shoes');
       expect(assistant.groups).toHaveLength(1);
-      expect(assistant.groups![0].group).toEqual({ display_name: 'Shoes', value: 'shoes' });
+      expect(assistant.groups![0].group).toMatchObject({ display_name: 'Shoes', value: 'shoes' });
       expect(assistant.groups![0].searchResults).toEqual([{ value: 'Sneaker' }]);
     });
 
     it('attaches a follow_up_refinement event to the assistant message', async () => {
       const events: StreamEvent[] = [
-        { type: 'start', data: { thread_id: 'thread-1', intent_result_id: 'ir-1' } },
-        { type: 'search_result', data: { response: { results: [{ value: 'Sneaker' }] } } },
+        { event: 'start', data: { thread_id: 'thread-1', result_id: 'ir-1' } },
+        { event: 'item_results', data: { response: { results: [{ value: 'Sneaker' }] } } },
         {
-          type: 'follow_up_refinement',
+          event: 'follow_up_refinement',
           data: {
-            intent_result_id: 'ir-1',
+            result_id: 'ir-1',
             thread_id: 'thread-1',
             question: 'Who are you shopping for?',
             options: ["Women's styles", "Men's styles"],
@@ -214,8 +261,8 @@ describe('useAsaResults', () => {
 
     it('keeps only the last follow_up_refinement of a turn', async () => {
       const events: StreamEvent[] = [
-        { type: 'follow_up_refinement', data: { question: 'First?', options: ['a'] } },
-        { type: 'follow_up_refinement', data: { question: 'Second?', options: ['b'] } },
+        { event: 'follow_up_refinement', data: { question: 'First?', options: ['a'] } },
+        { event: 'follow_up_refinement', data: { question: 'Second?', options: ['b'] } },
       ];
       const { client } = createMockCioClient({ events });
       const { result } = renderUseAsaResults(client);
@@ -230,9 +277,8 @@ describe('useAsaResults', () => {
     });
 
     it('surfaces the echoed search request on the group for URL building', async () => {
-      const request = {
+      const params = {
         num_results_per_page: 20,
-        ids: ['1', '2'],
         term: '',
         page: 1,
         sort_by: 'relevance',
@@ -240,23 +286,14 @@ describe('useAsaResults', () => {
         section: 'Products',
         pre_filter_expression: { name: 'Nutrition', value: 'Organic' },
       };
-      const searchRequest = {
-        display_name: 'Organic Whole Milk',
-        search_term: 'Organic Whole Milk',
-        params: {},
-      };
       const events: StreamEvent[] = [
-        { type: 'start', data: { thread_id: 'thread-1' } },
+        { event: 'start', data: { thread_id: 'thread-1' } },
         {
-          type: 'search_result',
+          event: 'item_results',
           data: {
-            result_id: 'sr-1',
             title: 'Organic Whole Milk',
-            request,
-            response: {
-              search_request: searchRequest,
-              results: [{ value: 'Milk' }],
-            },
+            request: { type: 'search', ids: ['1', '2'], params },
+            response: { result_id: 'sr-1', results: [{ value: 'Milk' }] },
           },
         },
       ];
@@ -268,15 +305,14 @@ describe('useAsaResults', () => {
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
 
       const { group } = result.current.messages[1].groups![0];
-      expect(group.data?.request).toEqual(request);
-      expect(group).not.toHaveProperty('search_request');
-      // Labels still derive from the search_request when no `group` event preceded the pod.
+      // The same flat shape `/v1/intent` sent, so hosts' `onViewMore` keeps working.
+      expect(group.data?.request).toEqual({ ...params, ids: ['1', '2'] });
       expect(group.display_name).toBe('Organic Whole Milk');
       expect(group.value).toBe('Organic Whole Milk');
     });
 
     it('forwards `initialThreadId` on the first request', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { result } = renderHook(() => useAsaResults({ initialThreadId: 'thread-seed' }), {
         wrapper: ({ children }) => (
           <CioAsaProvider cioClient={client} staticRequestConfigs={{ domain: 'chatbot' }}>
@@ -287,16 +323,15 @@ describe('useAsaResults', () => {
 
       act(() => result.current.sendMessage('hello'));
 
-      expect(getAgentResultsStream).toHaveBeenCalledWith('hello', {
-        domain: 'chatbot',
-        threadId: 'thread-seed',
-      });
+      expect(getChatInsights).toHaveBeenCalledWith(
+        chatRequest('hello', { threadId: 'thread-seed' }),
+      );
 
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
     });
 
     it('clearHistory drops the seeded thread id', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+      const { client, getChatInsights } = createMockCioClient({ events: [] });
       const { result } = renderHook(() => useAsaResults({ initialThreadId: 'thread-seed' }), {
         wrapper: ({ children }) => (
           <CioAsaProvider cioClient={client} staticRequestConfigs={{ domain: 'chatbot' }}>
@@ -313,12 +348,12 @@ describe('useAsaResults', () => {
       act(() => result.current.sendMessage('second'));
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
 
-      expect(getAgentResultsStream).toHaveBeenNthCalledWith(2, 'second', { domain: 'chatbot' });
+      expect(getChatInsights).toHaveBeenNthCalledWith(2, chatRequest('second'));
     });
 
     it('reuses the captured thread_id on the next message', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'start', data: { thread_id: 'thread-xyz' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'start', data: { thread_id: 'thread-xyz' } }],
       });
       const { result } = renderUseAsaResults(client);
 
@@ -328,15 +363,15 @@ describe('useAsaResults', () => {
       act(() => result.current.sendMessage('second'));
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
 
-      expect(getAgentResultsStream).toHaveBeenNthCalledWith(2, 'second', {
-        domain: 'chatbot',
-        threadId: 'thread-xyz',
-      });
+      expect(getChatInsights).toHaveBeenNthCalledWith(
+        2,
+        chatRequest('second', { threadId: 'thread-xyz' }),
+      );
     });
 
     it('sends into a given threadId, starting from an empty screen', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'start', data: { thread_id: 'thread-own' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'start', data: { thread_id: 'thread-own' } }],
       });
       const { result } = renderUseAsaResults(client);
 
@@ -348,10 +383,10 @@ describe('useAsaResults', () => {
       );
 
       await waitFor(() =>
-        expect(getAgentResultsStream).toHaveBeenNthCalledWith(2, 'from the page', {
-          domain: 'chatbot',
-          threadId: 'thread-ext',
-        }),
+        expect(getChatInsights).toHaveBeenNthCalledWith(
+          2,
+          chatRequest('from the page', { threadId: 'thread-ext' }),
+        ),
       );
       expect(result.current.messages.filter((m) => m.role === 'user').map((m) => m.text)).toEqual([
         'from the page',
@@ -360,8 +395,8 @@ describe('useAsaResults', () => {
     });
 
     it('keeps the conversation when the given threadId is the current one', async () => {
-      const { client, getAgentResultsStream } = createMockCioClient({
-        events: [{ type: 'start', data: { thread_id: 'thread-xyz' } }],
+      const { client, getChatInsights } = createMockCioClient({
+        events: [{ event: 'start', data: { thread_id: 'thread-xyz' } }],
       });
       const { result } = renderUseAsaResults(client);
 
@@ -369,23 +404,23 @@ describe('useAsaResults', () => {
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
       act(() => result.current.sendMessage('second', 'external', { threadId: 'thread-xyz' }));
 
-      expect(getAgentResultsStream).toHaveBeenNthCalledWith(2, 'second', {
-        domain: 'chatbot',
-        threadId: 'thread-xyz',
-      });
+      expect(getChatInsights).toHaveBeenNthCalledWith(
+        2,
+        chatRequest('second', { threadId: 'thread-xyz' }),
+      );
       expect(result.current.messages.filter((m) => m.role === 'user')).toHaveLength(2);
       await waitFor(() => expect(result.current.isStreaming).toBe(false));
     });
 
     it('ignores a second send while a stream is already in flight', () => {
       const { stream } = createPendingStream();
-      const { client, getAgentResultsStream } = createMockCioClient({ stream });
+      const { client, getChatInsights } = createMockCioClient({ stream });
       const { result } = renderUseAsaResults(client);
 
       act(() => result.current.sendMessage('first'));
       act(() => result.current.sendMessage('second'));
 
-      expect(getAgentResultsStream).toHaveBeenCalledTimes(1);
+      expect(getChatInsights).toHaveBeenCalledTimes(1);
       // Only the first user/assistant pair should exist, not four messages.
       expect(result.current.messages).toHaveLength(2);
     });
@@ -419,8 +454,8 @@ describe('useAsaResults', () => {
 
       async function renderMidStream() {
         const { stream, cancel } = createHangingStream([
-          { type: 'start', data: { thread_id: 'thread-abc', intent_result_id: 'intent-1' } },
-          { type: 'message', data: { text: 'Partial ans' } },
+          { event: 'start', data: { thread_id: 'thread-abc', result_id: 'intent-1' } },
+          { event: 'message', data: { text: 'Partial ans' } },
         ]);
         const { client, tracker } = createMockCioClient({ stream });
         const view = renderUseAsaResults(client);
@@ -473,10 +508,9 @@ describe('useAsaResults', () => {
       it('keeps a reply that had streamed product groups but no text', async () => {
         const { stream } = createHangingStream([
           {
-            type: 'search_result',
+            event: 'item_results',
             data: {
-              result_id: 'res-1',
-              response: { results: [{ value: 'A', data: { id: '1' } }] },
+              response: { result_id: 'res-1', results: [{ value: 'A', data: { id: '1' } }] },
             },
           },
         ]);
@@ -496,7 +530,7 @@ describe('useAsaResults', () => {
       it('keeps a reply whose only content is a follow-up refinement', async () => {
         const { stream } = createHangingStream([
           {
-            type: 'follow_up_refinement',
+            event: 'follow_up_refinement',
             data: { question: 'Who are you shopping for?', options: ['Women', 'Men'] },
           },
         ] as StreamEvent[]);
@@ -548,7 +582,7 @@ describe('useAsaResults', () => {
 
     it('sets an error state on a server_error event', async () => {
       const { client } = createMockCioClient({
-        events: [{ type: 'server_error', data: {} }],
+        events: [{ event: 'server_error', data: {} }],
       });
       const { result } = renderUseAsaResults(client);
 
@@ -607,13 +641,16 @@ describe('useAsaResults', () => {
 
     it('fires load-start once and load-finish with the group count', async () => {
       const events: StreamEvent[] = [
-        { type: 'start', data: { thread_id: 'thread-1', intent_result_id: 'ir-1' } },
-        { type: 'group', data: { display_name: 'Shoes', value: 'shoes' } },
+        { event: 'start', data: { thread_id: 'thread-1', result_id: 'ir-1' } },
         {
-          type: 'search_result',
-          data: { result_id: 'sr-1', response: { results: [{ value: 'Sneaker' }] } },
+          event: 'item_results',
+          data: {
+            result_id: 'ir-1',
+            title: 'Shoes',
+            response: { result_id: 'sr-1', results: [{ value: 'Sneaker' }] },
+          },
         },
-        { type: 'message', data: { text: 'Here are some shoes' } },
+        { event: 'message', data: { text: 'Here are some shoes' } },
       ];
       const { client, tracker } = createMockCioClient({ events });
       const { result } = renderUseAsaResults(client);
@@ -675,7 +712,7 @@ describe('useAsaResults', () => {
   describe('clearHistory', () => {
     it('resets messages and streaming state', async () => {
       const { client } = createMockCioClient({
-        events: [{ type: 'message', data: { text: 'hi' } }],
+        events: [{ event: 'message', data: { text: 'hi' } }],
       });
       const { result } = renderUseAsaResults(client);
 
@@ -688,7 +725,7 @@ describe('useAsaResults', () => {
       expect(result.current.isStreaming).toBe(false);
     });
 
-    it('cancels the in-flight reader when cleared mid-stream', () => {
+    it('cancels the in-flight reader when cleared mid-stream', async () => {
       const { stream, cancel } = createPendingStream();
       const { client } = createMockCioClient({ stream });
       const { result } = renderUseAsaResults(client);
@@ -698,14 +735,14 @@ describe('useAsaResults', () => {
 
       act(() => result.current.clearHistory());
 
-      expect(cancel).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
       expect(result.current.messages).toHaveLength(0);
       expect(result.current.isStreaming).toBe(false);
     });
   });
 
   describe('cleanup', () => {
-    it('cancels the in-flight reader on unmount', () => {
+    it('cancels the in-flight reader on unmount', async () => {
       const { stream, cancel } = createPendingStream();
       const { client } = createMockCioClient({ stream });
       const { result, unmount } = renderUseAsaResults(client);
@@ -715,29 +752,25 @@ describe('useAsaResults', () => {
 
       unmount();
 
-      expect(cancel).toHaveBeenCalledTimes(1);
+      // The request is still in flight, so the stream is dropped as soon as it arrives.
+      await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
     });
   });
 
   it("sends its agent requests with the library tag on the host's own client", () => {
     const urls: string[] = [];
-    const RealEventSource = (global as { EventSource?: unknown }).EventSource;
-    (global as { EventSource?: unknown }).EventSource = jest.fn((url: string) => {
-      urls.push(url);
-      return { addEventListener: jest.fn(), close: jest.fn() };
+    const hostClient = new ConstructorIOClient({
+      apiKey: DEMO_API_KEY,
+      version: 'ciojs-client-host',
+      fetch: jest.fn((url: string) => {
+        urls.push(url);
+        return new Promise<never>(() => {});
+      }) as unknown as typeof fetch,
     });
-    try {
-      const hostClient = new ConstructorIOClient({
-        apiKey: DEMO_API_KEY,
-        version: 'ciojs-client-host',
-      });
-      const { result } = renderUseAsaResults(hostClient);
+    const { result } = renderUseAsaResults(hostClient);
 
-      act(() => result.current.sendMessage('hello'));
+    act(() => result.current.sendMessage('hello'));
 
-      expect(new URL(urls[0]).searchParams.get('c')).toBe(LIBRARY_TAG);
-    } finally {
-      (global as { EventSource?: unknown }).EventSource = RealEventSource;
-    }
+    expect(new URL(urls[0]).searchParams.get('c')).toBe(LIBRARY_TAG);
   });
 });

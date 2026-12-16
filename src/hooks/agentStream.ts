@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { ChatMessage, ResultGroupMeta } from '../types';
+import { ChatMessage } from '../types';
 import {
   handleFollowUpRefinement,
   handleMessage,
@@ -50,16 +50,18 @@ export interface LiveTurn extends AgentStreamHandle {
   serverThreadId?: string;
 }
 
-/** Drains an agent stream into the assistant message identified by `assistantId`. */
+/**
+ * Drains an agent stream into the assistant message identified by `assistantId`. A rejected
+ * request (e.g. a 400 or 422 before any event) fails the answer like a broken stream.
+ */
 export function readAgentStream(
-  stream: ReadableStream,
+  request: Promise<ReadableStream>,
   assistantId: string,
   setMessages: SetMessages,
   callbacks: AgentStreamCallbacks,
 ): AgentStreamHandle {
-  const reader = stream.getReader();
+  let reader: ReadableStreamDefaultReader | undefined;
   let cancelled = false;
-  let pendingGroup: ResultGroupMeta | null = null;
   let intentResultId: string | undefined;
   let loadStartFired = false;
   let groupCount = 0;
@@ -77,6 +79,9 @@ export function readAgentStream(
 
   const done = (async () => {
     try {
+      reader = (await request).getReader();
+      // Cancelled while the request was in flight: the SDK cannot abort it, so drop the stream now.
+      if (cancelled) reader.cancel().catch(() => {});
       while (!cancelled) {
         // eslint-disable-next-line no-await-in-loop
         const res = await reader.read();
@@ -87,32 +92,28 @@ export function readAgentStream(
           break;
         }
 
-        const { type, data } = res.value;
-        if (!intentResultId && data?.intent_result_id) {
-          intentResultId = data.intent_result_id;
+        const { event, data } = res.value;
+        // `result_id` is the turn's id, the same value `/v1/intent` sent as `intent_result_id`.
+        if (!intentResultId && data?.result_id) {
+          intentResultId = data.result_id;
           patchAssistant({ intentResultId });
         }
 
-        if (type === 'start') {
+        if (event === 'start') {
           if (data?.thread_id) patchAssistant({ threadId: data.thread_id });
           callbacks.onStart(data?.thread_id);
           fireLoadStart();
-        } else if (type === 'group') {
-          pendingGroup = {
-            display_name: data?.display_name ?? data?.group ?? '',
-            value: data?.value ?? data?.group ?? '',
-          };
-        } else if (type === 'search_result') {
+        } else if (event === 'item_results') {
           fireLoadStart();
           groupCount += 1;
-          pendingGroup = handleSearchResult(data, pendingGroup, assistantId, setMessages);
-        } else if (type === 'message') {
+          handleSearchResult(data, assistantId, setMessages);
+        } else if (event === 'message') {
           fireLoadStart();
           route = handleMessage(data, assistantId, setMessages);
-        } else if (type === 'follow_up_refinement') {
+        } else if (event === 'follow_up_refinement') {
           fireLoadStart();
           handleFollowUpRefinement(data, assistantId, setMessages);
-        } else if (type === 'server_error') {
+        } else if (event === 'server_error') {
           handleServerError(assistantId, setMessages);
           break;
         }
@@ -121,7 +122,7 @@ export function readAgentStream(
       if (!cancelled) handleStreamError(assistantId, setMessages);
     } finally {
       // Cancelling an errored stream rejects with the stored error; nothing here needs it.
-      if (!cancelled) reader.cancel().catch(() => {});
+      if (!cancelled) reader?.cancel().catch(() => {});
     }
   })();
 
@@ -130,7 +131,7 @@ export function readAgentStream(
     done,
     cancel: () => {
       cancelled = true;
-      reader.cancel().catch(() => {});
+      reader?.cancel().catch(() => {});
     },
   };
 }
@@ -145,7 +146,7 @@ export interface TurnCallbacks {
 
 /** Streams into `assistant`, reporting to the owner `createOwner` returns for the new turn. */
 export function startTurn(
-  stream: ReadableStream,
+  request: Promise<ReadableStream>,
   assistant: ChatMessage,
   createOwner: (turn: LiveTurn) => TurnOwner,
   callbacks: TurnCallbacks,
@@ -153,7 +154,7 @@ export function startTurn(
   const turn = { assistant } as LiveTurn;
   turn.owner = createOwner(turn);
   const handle = readAgentStream(
-    stream,
+    request,
     assistant.id,
     (action) => {
       if (typeof action === 'function') [turn.assistant] = action([turn.assistant]);
