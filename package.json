@@ -150,7 +150,7 @@
     "npm": "10.9.3"
   },
   "dependencies": {
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "marked": "15.0.12"
   }
 }
