@@ -145,10 +145,10 @@ describe('Chat persistence', () => {
   });
 
   it('streams on in the widget opened again mid-answer', async () => {
-    const { client, getAgentResultsStream } = createMockCioClient({ events: [] });
+    const { client, getChatInsights } = createMockCioClient({ events: [] });
     (client as unknown as { options: { apiKey: string } }).options = { apiKey: 'key_test' };
     const pending = createControllableStream();
-    getAgentResultsStream.mockReturnValueOnce(pending.stream);
+    getChatInsights.mockResolvedValueOnce(pending.stream);
     const widget = (open: boolean) =>
       open ? (
         <CioAsa
@@ -163,18 +163,18 @@ describe('Chat persistence', () => {
 
     await userEvent.type(screen.getByRole('textbox'), 'running shoes{Enter}');
     await act(async () => {
-      pending.push({ type: 'start', data: { thread_id: 't' } });
-      pending.push({ type: 'message', data: { text: 'Here are' } });
+      pending.push({ event: 'start', data: { thread_id: 't' } });
+      pending.push({ event: 'message', data: { text: 'Here are' } });
     });
     expect(await screen.findByText('Here are')).toBeInTheDocument();
 
     view.rerender(widget(false));
-    await act(async () => pending.push({ type: 'message', data: { text: ' some' } }));
+    await act(async () => pending.push({ event: 'message', data: { text: ' some' } }));
     view.rerender(widget(true));
     expect(await screen.findByText('Here are some')).toBeInTheDocument();
 
     await act(async () => {
-      pending.push({ type: 'message', data: { text: ' shoes' } });
+      pending.push({ event: 'message', data: { text: ' shoes' } });
       pending.end();
     });
     expect(await screen.findByText('Here are some shoes')).toBeInTheDocument();

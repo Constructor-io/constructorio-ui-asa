@@ -93,7 +93,7 @@ export const ViewMoreUrlBuilding: Story = {
     docs: {
       description: {
         story:
-          'Keyword and category pods both arrive as `search_result` events and need different ' +
+          'Keyword and category pods both arrive as `item_results` events and need different ' +
           'destinations, so `onViewMore` consumers branch on the echoed `data.request`. The first ' +
           'pod here is a keyword pod (`data.request.term` populated) and routes to a search page; ' +
           'the second is a category pod (`data.request.term` empty, browsing on ' +

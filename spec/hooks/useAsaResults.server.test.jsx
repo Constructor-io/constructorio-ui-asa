@@ -39,21 +39,21 @@ describe('useAsaResults (SSR)', () => {
   });
 
   it('does not request a stream during server rendering', () => {
-    const { client, getAgentResultsStream } = createMockCioClient();
+    const { client, getChatInsights } = createMockCioClient();
 
     renderHookServerSideWithCioAsa(() => useAsaResults(), { cioClient: client });
 
-    expect(getAgentResultsStream).not.toHaveBeenCalled();
+    expect(getChatInsights).not.toHaveBeenCalled();
   });
 
   it('ignores blank messages without touching the client', () => {
-    const { client, getAgentResultsStream } = createMockCioClient();
+    const { client, getChatInsights } = createMockCioClient();
 
     const { result } = renderHookServerSideWithCioAsa(() => useAsaResults(), {
       cioClient: client,
     });
     result.sendMessage('   ');
 
-    expect(getAgentResultsStream).not.toHaveBeenCalled();
+    expect(getChatInsights).not.toHaveBeenCalled();
   });
 });

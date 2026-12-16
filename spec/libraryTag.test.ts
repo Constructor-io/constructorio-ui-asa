@@ -128,18 +128,11 @@ describe('withLibraryTag', () => {
 describe('withLibraryRequests', () => {
   let client: InstanceType<typeof ConstructorIOClient>;
   const urls: string[] = [];
-  const RealEventSource = (global as { EventSource?: unknown }).EventSource;
-
-  // Captures the URL each stream opens, without connecting.
-  beforeAll(() => {
-    (global as { EventSource?: unknown }).EventSource = jest.fn((url: string) => {
-      urls.push(url);
-      return { addEventListener: jest.fn(), close: jest.fn() };
-    });
-  });
-  afterAll(() => {
-    (global as { EventSource?: unknown }).EventSource = RealEventSource;
-  });
+  const chat = {
+    shopperInput: 'shoes',
+    domain: 'chatbot',
+    pageContext: { pageType: 'home' },
+  } as const;
 
   beforeEach(() => {
     urls.length = 0;
@@ -148,13 +141,18 @@ describe('withLibraryRequests', () => {
       version: 'ciojs-client-host',
       clientId: 'host-client-id',
       sessionId: 7,
+      // Captures the URL each request opens, without connecting.
+      fetch: jest.fn((url: string) => {
+        urls.push(url);
+        return new Promise<never>(() => {});
+      }) as unknown as typeof fetch,
     });
   });
 
   const lastQuery = () => new URL(urls[urls.length - 1]).searchParams;
 
   it('sends agent requests with the library tag, keeping the host identity', () => {
-    withLibraryRequests(client.agent).getAgentResultsStream('shoes', { domain: 'chatbot' });
+    withLibraryRequests(client.agent).getChatInsights(chat);
 
     const query = lastQuery();
     expect(query.get('c')).toBe(LIBRARY_TAG);
@@ -165,7 +163,7 @@ describe('withLibraryRequests', () => {
 
   it("leaves the host's own requests with the host's tag", () => {
     withLibraryRequests(client.agent);
-    client.agent.getAgentResultsStream('shoes', { domain: 'chatbot' });
+    client.agent.getChatInsights(chat);
 
     expect(lastQuery().get('c')).toBe('ciojs-client-host');
   });

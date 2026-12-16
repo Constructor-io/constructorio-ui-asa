@@ -46,6 +46,7 @@ const preview: Preview = {
             'Conversations',
             'AB Testing',
             'Custom UI',
+            'Migrating from 1.x to 2.x',
             'FAQ',
           ],
           'Components & Utilities',

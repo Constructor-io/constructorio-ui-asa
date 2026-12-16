@@ -26,3 +26,28 @@ Holds the Constructor client and configuration for every ASA component and hook 
 | \`urlHelpers\` | \`UrlHelpers\` | URL read/write helpers. Merged over the defaults |
 `}
 </Markdown>
+
+## staticRequestConfigs.pageContext
+
+The page the shopper is chatting from. Default `{ pageType: 'home' }`.
+
+```jsx
+<CioAsaProvider
+  apiKey='YOUR_API_KEY'
+  staticRequestConfigs={{ domain: 'chatbot', pageContext: { pageType: 'pdp', itemId: 'SKU-123' } }}>
+  {children}
+</CioAsaProvider>
+```
+
+<Markdown>
+  {`
+| Field | Type | |
+|---|---|---|
+| \`pageType\` | \`'home' \\| 'plp' \\| 'pdp' \\| 'collection' \\| 'email_campaign' \\| 'cart'\` | Required when you set \`pageContext\` |
+| \`itemId\` | \`string\` | The product on the page. Required when \`pageType\` is \`'pdp'\` |
+| \`variationId\` | \`string\` | The product variation. Only with \`itemId\` |
+| \`searchTerm\` | \`string\` | The search that produced a listing page |
+| \`browseFilter\` | \`{ name: string; value: string }\` | The category or collection being viewed, e.g. \`{ name: 'group_id', value: 'shoes' }\` |
+| \`filters\` | \`{ name, value, match_type? }[]\` | Filters applied on the page |
+`}
+</Markdown>
