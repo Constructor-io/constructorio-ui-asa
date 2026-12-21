@@ -373,3 +373,27 @@ export const WithTranslations: Story = {
   },
   decorators: WithCustomSuggestions.decorators,
 };
+
+const customStyles = `
+.my-store-chat { background: #fdf6ee; }
+.my-store-chat .cio-asa-user-message__bubble { background: #7a3e1d; border-radius: 16px 4px 16px 16px; }
+.my-store-chat .cio-asa-follow-up-refinement__chip { border: 1px solid #7a3e1d; border-radius: 999px; color: #7a3e1d; }
+`;
+
+export const CustomStyles: Story = {
+  args: {
+    className: 'my-store-chat',
+    initialPrompt: 'Show me running shoes',
+    aspectRatio: '3:4',
+    currency: '$',
+  },
+  decorators: [
+    (Story) => (
+      <>
+        <style>{customStyles}</style>
+        <Story />
+      </>
+    ),
+    mockFrame(mockClient),
+  ],
+};

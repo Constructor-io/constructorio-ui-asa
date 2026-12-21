@@ -13,26 +13,47 @@ Import `@constructor-io/constructorio-ui-asa/styles.css`, or only part of it: `c
 
 Every element has a `cio-asa-`-prefixed BEM class. `Chat` also takes `className`.
 
+Style these classes in your own stylesheet:
+
+<Markdown>
+  {`
+| Class | What it styles |
+|---|---|
+| \`cio-asa-chat\` | The chat container. It fills its parent |
+| \`cio-asa-chat-header\` | The header, with the title and close button |
+| \`cio-asa-welcome-screen__title\` | The welcome screen title |
+| \`cio-asa-chat-input__field\` | The message input |
+| \`cio-asa-user-message__bubble\` | The shopper's message |
+| \`cio-asa-ai-message__bubble\` | The agent's answer |
+| \`cio-asa-ai-message__bubble--error\` | An answer that failed |
+| \`cio-asa-product-card\` | A product card |
+| \`cio-asa-follow-up-refinement__chip\` | A refinement option. Earlier ones are \`:disabled\` |
+| \`cio-asa-checkout-trigger\` | A checkout button under an answer |
+`}
+</Markdown>
+
+Scope your rules under your own `className` so they win over the defaults:
+
+```jsx
+<Chat className='my-store-chat' />
+```
+
 ```css
-.cio-asa-chat {
-  /* chat container, fills its parent */
+.my-store-chat {
+  background: #fdf6ee;
 }
-.cio-asa-welcome-screen__title {
+.my-store-chat .cio-asa-user-message__bubble {
+  background: #7a3e1d;
+  border-radius: 16px 4px 16px 16px;
 }
-.cio-asa-ai-message__bubble {
-}
-.cio-asa-ai-message__bubble--error {
-  /* error state */
-}
-.cio-asa-product-card {
-}
-.cio-asa-follow-up-refinement__chip {
-  /* :disabled for earlier ones */
-}
-.cio-asa-checkout-trigger {
-  /* checkout buttons under an answer */
+.my-store-chat .cio-asa-follow-up-refinement__chip {
+  border: 1px solid #7a3e1d;
+  border-radius: 999px;
+  color: #7a3e1d;
 }
 ```
+
+<Canvas of={ChatStories.CustomStyles} />
 
 ## Translations
 
