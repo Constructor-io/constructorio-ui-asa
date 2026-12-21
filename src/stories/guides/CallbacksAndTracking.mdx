@@ -64,10 +64,8 @@ Inside a provider, `Button` sends one `ai_agent_button_click` per click (`mode: 
 ```
 
 - **`positionOnPage`**: where it sits, e.g. `'header'`, `'search_bar'`, `'pdp_above_fold'`.
-- **`pageType`**: `'home'`, `'plp'`, `'pdp'`, `'search'`, `'collection'`, `'email_campaign'` or `'cart'`.
+- **`pageType`**: `'home'`, `'plp'`, `'pdp'`, `'search'`, `'collection'`, `'email_campaign'` or `'cart'`. This only labels the click event. It is not `pageContext.pageType`, which does not allow `'search'`.
 - **`instanceId`**: 1, 2… when several share one position.
-
-Needs `@constructor-io/constructorio-client-javascript` 2.94.0 or later; older clients skip it, though `onAgentButtonClick` still fires.
 
 With your own launcher, send it through `useAsaTracking`. Send exactly one per intentional click.
 
@@ -125,4 +123,4 @@ cioClient.tracker.trackAssistantSubmit({ intent: suggestion, source: 'suggestion
 cioClient.tracker.trackAssistantSubmit({ intent: option, source: 'follow_up', threadId });
 ```
 
-`source` needs client 2.94.0 or later; older clients still record the event, without it. The API accepts any value, but stick to these for comparable reports. Send the first submit of a conversation without `threadId`, then the agent's `thread_id` on every later event.
+The API accepts any `source` value, but stick to these for comparable reports. Send the first submit of a conversation without `threadId`, then the agent's `thread_id` on every later event.

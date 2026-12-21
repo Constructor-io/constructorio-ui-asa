@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import ResultsBlock from '../../components/ResultsBlock/ResultsBlock';
+import { normalizeItemToProduct } from '../../utils/productNormalizer';
 import { functionArgTypes, mockGroups, mockGroupsMultiple, mockGroupsPodTypes } from '../fixtures';
 
 const meta: Meta<typeof ResultsBlock> = {
@@ -126,5 +127,27 @@ export const ViewMoreUrlBuilding: Story = {
 
       alert(`${req.term ? 'Keyword' : 'Category'} pod\n\nWould navigate to:\n${url}`);
     },
+  },
+};
+
+// A catalog that stores its image as `thumbnail`, which the default mapping doesn't read.
+const thumbnailGroups = mockGroups.map((g) => ({
+  ...g,
+  searchResults: g.searchResults.map(({ value, data: { image_url: thumbnail, ...data } }) => ({
+    value,
+    data: { ...data, thumbnail },
+  })),
+}));
+
+export const CustomFieldMapping: Story = {
+  name: 'normalizeItem',
+  args: {
+    groups: thumbnailGroups,
+    aspectRatio: '3:4',
+    currency: '$',
+    normalizeItem: (item, options) => ({
+      ...normalizeItemToProduct(item, options),
+      imageUrl: item.data.thumbnail,
+    }),
   },
 };

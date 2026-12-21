@@ -74,7 +74,12 @@ function ShoppingAssistant() {
       <Button onClick={() => setIsOpen(true)} />
       {isOpen && (
         <>
-          <div className='cio-asa-chat-overlay' onClick={() => setIsOpen(false)} />
+          <button
+            type='button'
+            className='cio-asa-chat-overlay'
+            aria-label='Close chat'
+            onClick={() => setIsOpen(false)}
+          />
           <div className='cio-asa-chat-panel'>
             <Chat onClose={() => setIsOpen(false)} />
           </div>
@@ -142,9 +147,13 @@ Styles, translations, and replacing any part of the chat.
 
 ## 10. Keep conversations across page loads
 
+Store them in the browser, so a reload or another tab continues the same conversation.
+
 → [Conversations](?path=/docs/guides-conversations--variants)
 
 ## 11. Run an A/B test
+
+Pass the shopper's test cells, so every agent event carries them.
 
 → [AB Testing](?path=/docs/guides-ab-testing--variants)
 

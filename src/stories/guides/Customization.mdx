@@ -1,4 +1,6 @@
 import { Meta, Canvas, Markdown } from '@storybook/blocks';
+import * as ChatStories from '../examples/Chat.stories';
+import * as ChatDemoStories from '../examples/ChatDemos.stories';
 import * as OverridesStories from '../examples/ComponentOverrides.stories';
 import * as RefinementStories from '../examples/FollowUpRefinements.stories';
 
@@ -12,23 +14,62 @@ Import `@constructor-io/constructorio-ui-asa/styles.css`, or only part of it: `c
 
 Every element has a `cio-asa-`-prefixed BEM class. `Chat` also takes `className`.
 
-```css
-.cio-asa-chat {}                          /* chat container, fills its parent */
-.cio-asa-welcome-screen__title {}
-.cio-asa-ai-message__bubble {}
-.cio-asa-ai-message__bubble--error {}     /* error state */
-.cio-asa-product-card {}
-.cio-asa-follow-up-refinement__chip {}    /* :disabled for earlier ones */
-.cio-asa-checkout-trigger {}              /* checkout buttons under an answer */
+Style these classes in your own stylesheet:
+
+<Markdown>
+  {`
+| Class | What it styles |
+|---|---|
+| \`cio-asa-chat\` | The chat container. It fills its parent |
+| \`cio-asa-chat-header\` | The header, with the title and close button |
+| \`cio-asa-welcome-screen__title\` | The welcome screen title |
+| \`cio-asa-chat-input__field\` | The message input |
+| \`cio-asa-user-message__bubble\` | The shopper's message |
+| \`cio-asa-ai-message__bubble\` | The agent's answer |
+| \`cio-asa-ai-message__bubble--error\` | An answer that failed |
+| \`cio-asa-product-card\` | A product card |
+| \`cio-asa-follow-up-refinement__chip\` | A refinement option. Earlier ones are \`:disabled\` |
+| \`cio-asa-checkout-trigger\` | A checkout button under an answer |
+`}
+</Markdown>
+
+Scope your rules under your own `className` so they win over the defaults:
+
+```jsx
+<Chat className='my-store-chat' />
 ```
+
+```css
+.my-store-chat {
+  background: #fdf6ee;
+}
+.my-store-chat .cio-asa-user-message__bubble {
+  background: #7a3e1d;
+  border-radius: 16px 4px 16px 16px;
+}
+.my-store-chat .cio-asa-follow-up-refinement__chip {
+  border: 1px solid #7a3e1d;
+  border-radius: 999px;
+  color: #7a3e1d;
+}
+```
+
+<Canvas of={ChatDemoStories.CustomStyles} />
 
 ## Translations
 
 Every UI string is a key in `translations`. Omitted keys fall back to English.
 
 ```jsx
-<Chat translations={{ 'CioAsa.welcome.title': 'Style Advisor', 'CioAsa.results.addToCart': 'Add to bag' }} />
+<Chat
+  translations={{
+    'CioAsa.welcome.title': 'Style Advisor',
+    'CioAsa.results.addToCart': 'Add to bag',
+  }}
+/>
 ```
+
+<Canvas of={ChatStories.WithTranslations} />
 
 <Markdown>
   {`
@@ -92,7 +133,9 @@ componentOverrides={{
     reactNode: ({ title, onClose }) => (
       <div className='my-header'>
         <h2>{title}</h2>
-        <button onClick={onClose}>×</button>
+        <button type='button' aria-label='Close' onClick={onClose}>
+          ×
+        </button>
       </div>
     ),
   },
@@ -111,6 +154,7 @@ componentOverrides={{
     reactNode: ({ value, onChange, onSubmit, placeholder, isDisabled, canAbort, onAbort }) => (
       <div className='my-input'>
         <input
+          aria-label='Type your message'
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
@@ -263,7 +307,9 @@ function MyCard({ product }) {
   // data-slot and full width keep the carousel's slide sizing.
   return (
     <div data-slot='carousel-item' style={{ width: '100%' }} className='my-card'>
-      <button type='button' onClick={onClick}>{product.name}</button>
+      <button type='button' onClick={onClick}>
+        {product.name}
+      </button>
     </div>
   );
 }
@@ -274,7 +320,11 @@ function MyCard({ product }) {
     onResultView: ({ intent, searchResultId, intentResultId, items }) =>
       items?.forEach((i) => podOf.set(i.itemId, { intent, searchResultId, intentResultId })),
   }}>
-  <Chat componentOverrides={{ resultsBlock: { carousel: { item: { reactNode: ({ item }) => <MyCard product={item} /> } } } }} />
+  <Chat
+    componentOverrides={{
+      resultsBlock: { carousel: { item: { reactNode: ({ item }) => <MyCard product={item} /> } } },
+    }}
+  />
 </CioAsaProvider>;
 ```
 

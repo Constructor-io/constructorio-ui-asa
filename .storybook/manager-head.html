@@ -1,1 +1,28 @@
 <link rel="shortcut icon" href="https://constructor.com/hubfs/constructor-favicon-2024-1.svg">
+<script>
+  // Links to pages from before the docs restructure (AGI-468) still live in customer docs.
+  // Rewrite them before Storybook reads `path`, so they open the page that replaced them.
+  (function redirectOldPaths() {
+    var pages = {
+      'general-introduction': 'introduction',
+      'general-integration-guide-integration-docs': 'guides-integration-guide',
+      'general-integration-guide-ab-testing-docs': 'guides-ab-testing',
+      'components-chat': 'components-utilities-chat',
+      'components-button': 'components-utilities-button',
+      'components-resultsblock': 'components-utilities-resultsblock',
+      'components-chat-component-overrides': 'guides-customization',
+      'components-chat-follow-up-refinements': 'guides-chat-features',
+      'components-chat-persistent-chat': 'guides-conversations',
+      'hooks-useasaresults': 'guides-custom-ui',
+    };
+    var params = new URLSearchParams(window.location.search);
+    var match = /^\/(docs|story)\/([a-z0-9-]+?)--[a-z0-9-]+$/.exec(params.get('path') || '');
+    if (!match) return;
+    var page = pages[match[2]];
+    // An old page with no new home, such as components-chat-dialogue, opens Introduction.
+    if (!page && /^(general|hooks)-|^components-(?!utilities-)/.test(match[2])) page = 'introduction';
+    if (!page) return;
+    params.set('path', '/docs/' + page + '--variants');
+    window.history.replaceState(null, '', '?' + params.toString().replace(/%2F/g, '/') + window.location.hash);
+  })();
+</script>

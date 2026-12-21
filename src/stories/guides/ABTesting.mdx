@@ -26,6 +26,8 @@ testCells={{ constructorio: 'variant_a', checkout_flow: 'b' }}
 Set the cells on the client instead. `testCells` on the provider is then ignored, with a warning.
 
 ```jsx
+import { CioAsaProvider, ConstructorIOClient } from '@constructor-io/constructorio-ui-asa';
+
 const cioClient = new ConstructorIOClient({
   apiKey: 'YOUR_API_KEY',
   sendTrackingEvents: true,

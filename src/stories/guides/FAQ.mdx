@@ -6,7 +6,9 @@ import { Meta } from '@storybook/blocks';
 
 ## Agent requests return errors
 
-The AI Shopping Assistant must be enabled for your account. Contact your Constructor representative.
+A 400 or 422 means the API rejected the request. Check `staticRequestConfigs.pageContext`: `pageType` must be an [allowed value](?path=/docs/components-utilities-cioasaprovider--variants#staticrequestconfigspagecontext), and `pdp` needs `itemId`.
+
+Otherwise, the AI Shopping Assistant must be enabled for your account. Contact your Constructor representative.
 
 ## "useAsaResults requires a configured cioClient and domain"
 

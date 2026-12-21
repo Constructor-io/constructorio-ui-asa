@@ -8,7 +8,6 @@ on:
   push:
     branches:
       - '**'
-      - '!main'
 # List of jobs
 jobs:
   chromatic-deployment:
@@ -30,3 +29,5 @@ jobs:
         with:
           # 👇 Chromatic projectToken, refer to the manage page to obtain it.
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+          # Squash merges leave no PR build on main, so main's own build becomes the baseline.
+          autoAcceptChanges: 'main'

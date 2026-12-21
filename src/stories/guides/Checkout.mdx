@@ -83,7 +83,7 @@ function ShoppingAssistant() {
   );
 }
 
-// 3. Render the active checkout — modal, inline, or a route.
+// 3. Render the active checkout — modal, inline, or a route. `Modal` is your own component.
 function CheckoutModal() {
   const flow = useCioCheckout();
   if (flow.state.currentStepId === null) return null;
@@ -173,8 +173,12 @@ renderButton: ({ onClick, label, disabled }) => (
 ## Styling and translations
 
 ```css
-.cio-asa-checkout-triggers {}   /* the row, role="group" */
-.cio-asa-checkout-trigger {}    /* each default button */
+.cio-asa-checkout-triggers {
+  /* the row, role="group" */
+}
+.cio-asa-checkout-trigger {
+  /* each default button */
+}
 ```
 
 `CioAsa.checkout.triggerLabel` sets the default label and `CioAsa.checkout.ariaLabel` names the row. See [Customization](?path=/docs/guides-customization--variants).

@@ -22,7 +22,7 @@ The conversation, without `Chat`'s UI. Options: `initialThreadId` (resume a thre
 | \`clearHistory\` | \`() => void\` | Stop any answer and reset messages and the thread |
 | \`isHydrating\` | \`boolean\` | A stored conversation is loading. Always \`false\` without persistence |
 | \`threads\` | \`ThreadSummary[]\` | Stored conversations, newest first. Empty without persistence |
-| \`activeThreadId\` | \`string \\| null\` | The stored conversation on screen, \`null\` for an unsaved one |
+| \`activeThreadId\` | \`string\` or \`null\` | The stored conversation on screen, \`null\` for an unsaved one |
 | \`newThread\` | \`() => void\` | Start an empty conversation, keeping the current one stored |
 | \`switchThread\` | \`(threadId) => Promise<void>\` | Load and continue a stored conversation. No-op without persistence |
 `}

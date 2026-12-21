@@ -27,8 +27,7 @@ const meta: Meta<typeof Chat> = {
       table: { category: 'Content' },
     },
     termsText: {
-      description:
-        'Legal disclaimer content shown at the bottom of the welcome screen. `Chat` accepts a ReactNode; in this story you can provide an HTML string which is rendered via dangerouslySetInnerHTML.',
+      description: 'Legal text shown at the bottom of the welcome screen, as a `ReactNode`.',
       control: 'text',
       table: { category: 'Content' },
     },
