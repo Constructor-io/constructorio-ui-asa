@@ -327,3 +327,16 @@ export const CancellingAResponse: Story = {
     initialSuggestions: ['Tell me everything about winter coats'],
   },
 };
+
+export const WithTranslations: Story = {
+  args: {
+    ...WithCustomSuggestions.args,
+    translations: {
+      'CioAsa.header.title': 'Style Advisor',
+      'CioAsa.welcome.title': 'What are you shopping for today?',
+      'CioAsa.welcome.placeholder': 'Ask the style advisor',
+      'CioAsa.welcome.sendButton': 'Ask',
+    },
+  },
+  decorators: WithCustomSuggestions.decorators,
+};

@@ -16,12 +16,12 @@ Holds the Constructor client and configuration for every ASA component and hook 
 |---|---|---|
 | \`apiKey\` | \`string\` | Your Constructor index key. Required unless you pass \`cioClient\` |
 | \`cioClient\` | \`ConstructorIOClient\` | Your own client, e.g. for \`serviceUrl\`, \`segments\` or \`userId\` options. Replaces \`apiKey\`. Tracking events and agent requests the library sends through it, including from \`useAsaTracking\`, carry \`cio-ui-asa-<version>\` as \`c\`; events and requests you send on it directly keep its \`version\` |
-| \`staticRequestConfigs\` | \`RequestConfigs\` | Sent with every agent request. Default \`{ domain: 'chatbot' }\`; your own must include \`domain\` |
+| \`staticRequestConfigs\` | \`RequestConfigs\` | Sent with every agent request. Default \`{ domain: 'chatbot' }\`; your own must include \`domain\`. \`filters\` and \`numResultsPerPage\` are not sent: use \`pageContext.filters\` and \`numResultsPerEvent\` |
 | \`callbacks\` | \`AsaCallbacks\` | One per tracking event. See [Callbacks & Tracking](?path=/docs/guides-callbacks-tracking--variants) |
 | \`section\` | \`string\` | Index section on every tracking event. Default \`'Products'\` |
 | \`testCells\` | \`Record<string, string>\` | A/B cells for tracking. Ignored with \`cioClient\`. See [AB Testing](?path=/docs/guides-ab-testing--variants) |
 | \`persistConversation\` | \`{ enabled: boolean }\` | Keep conversations across page loads. Off by default. See [Conversations](?path=/docs/guides-conversations--variants) |
-| \`userId\` | \`string \\| null\` | Whose conversations: the signed-in shopper's id, or \`null\` for a guest. Required with \`persistConversation\` |
+| \`userId\` | \`string\` or \`null\` | Whose conversations: the signed-in shopper's id, or \`null\` for a guest. Required with \`persistConversation\` |
 | \`formatters\` | \`Formatters\` | e.g. \`formatPrice\`. Merged over the defaults |
 | \`urlHelpers\` | \`UrlHelpers\` | URL read/write helpers. Merged over the defaults |
 `}
@@ -43,7 +43,7 @@ The page the shopper is chatting from. Default `{ pageType: 'home' }`.
   {`
 | Field | Type | |
 |---|---|---|
-| \`pageType\` | \`'home' \\| 'plp' \\| 'pdp' \\| 'collection' \\| 'email_campaign' \\| 'cart'\` | Required when you set \`pageContext\` |
+| \`pageType\` | \`'home'\`, \`'plp'\`, \`'pdp'\`, \`'collection'\`, \`'email_campaign'\` or \`'cart'\` | Required when you set \`pageContext\` |
 | \`itemId\` | \`string\` | The product on the page. Required when \`pageType\` is \`'pdp'\` |
 | \`variationId\` | \`string\` | The product variation. Only with \`itemId\` |
 | \`searchTerm\` | \`string\` | The search that produced a listing page |

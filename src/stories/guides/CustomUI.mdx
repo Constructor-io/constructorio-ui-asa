@@ -30,8 +30,12 @@ function CustomChat() {
           )}
         </div>
       ))}
-      <button onClick={() => sendMessage('Show me running shoes')} disabled={isStreaming}>Send</button>
-      <button onClick={abort} disabled={!canAbort}>Stop</button>
+      <button onClick={() => sendMessage('Show me running shoes')} disabled={isStreaming}>
+        Send
+      </button>
+      <button onClick={abort} disabled={!canAbort}>
+        Stop
+      </button>
       <button onClick={clearHistory}>Reset</button>
     </div>
   );
@@ -52,11 +56,18 @@ interface ChatMessage {
   groups?: ResultGroup[]; // assistant messages with products
   refinement?: { question: string; options: string[] }; // a follow-up refinement
   status: 'idle' | 'loading' | 'streaming' | 'done' | 'error';
+  intent?: string; // the question this answer replies to
+  intentResultId?: string; // the answer's id, for tracking
+  threadId?: string; // the conversation's id
+  route?: string; // e.g. 'customer_support'
+  interrupted?: boolean; // the answer never arrived
 }
 
 interface ResultGroup {
   group: { display_name: string; value?: string };
-  searchResults: Record<string, unknown>[]; // raw product items
+  searchResults: Record<string, unknown>[]; // raw product items; empty when restored from storage
+  products?: Product[]; // the cards, set when restored from storage
+  searchResultId?: string; // the pod's id, for tracking
 }
 ```
 
@@ -86,7 +97,11 @@ Without `ResultsBlock`, send the result events yourself through `useAsaTracking`
 
 ```jsx
 import { useEffect, useRef } from 'react';
-import { useAsaTracking, useCioAsaContext, normalizeItemToProduct } from '@constructor-io/constructorio-ui-asa';
+import {
+  useAsaTracking,
+  useCioAsaContext,
+  normalizeItemToProduct,
+} from '@constructor-io/constructorio-ui-asa';
 
 function Pod({ msg, group }) {
   const context = useCioAsaContext();
@@ -95,22 +110,30 @@ function Pod({ msg, group }) {
     section: context?.section,
     threadId: msg.threadId,
   });
-  const ids = { intent: msg.intent, searchResultId: group.searchResultId, intentResultId: msg.intentResultId };
-  const products = group.products ?? group.searchResults.map((item) => normalizeItemToProduct(item));
+  const ids = {
+    intent: msg.intent,
+    searchResultId: group.searchResultId,
+    intentResultId: msg.intentResultId,
+  };
+  const products =
+    group.products ?? group.searchResults.map((item) => normalizeItemToProduct(item));
   const term = group.group.value || group.group.display_name;
 
   // View: once, when the pod scrolls into view.
   const ref = useRef(null);
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      tracking.trackResultView({
-        ...ids,
-        numResultsViewed: products.length,
-        items: products.map((p) => ({ itemId: p.id, itemName: p.name })),
-      });
-      observer.disconnect();
-    }, { threshold: 0.5 });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        tracking.trackResultView({
+          ...ids,
+          numResultsViewed: products.length,
+          items: products.map((p) => ({ itemId: p.id, itemName: p.name })),
+        });
+        observer.disconnect();
+      },
+      { threshold: 0.5 },
+    );
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
@@ -118,11 +141,14 @@ function Pod({ msg, group }) {
   return (
     <div ref={ref}>
       {products.map((p) => (
-        <button key={p.id} onClick={() => tracking.trackResultClick({ ...ids, itemId: p.id, itemName: p.name })}>
+        <button
+          key={p.id}
+          onClick={() => tracking.trackResultClick({ ...ids, itemId: p.id, itemName: p.name })}>
           {p.name}
         </button>
       ))}
-      <button onClick={() => tracking.trackSearchSubmit({ ...ids, searchTerm: term, userInput: term })}>
+      <button
+        onClick={() => tracking.trackSearchSubmit({ ...ids, searchTerm: term, userInput: term })}>
         View more
       </button>
     </div>
