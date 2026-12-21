@@ -41,7 +41,13 @@ The difference is only in `group.data.request`, the request the agent used to bu
     // Keyword pod: `term` is set. Category pod: `term` is '' and it browses on browse_filter_value.
     window.location.href = term
       ? buildSearchUrl({ term, filters, filter_match_types, sort_by, sort_order })
-      : buildCategoryUrl({ id: browse_filter_value, filters, filter_match_types, sort_by, sort_order });
+      : buildCategoryUrl({
+          id: browse_filter_value,
+          filters,
+          filter_match_types,
+          sort_by,
+          sort_order,
+        });
   }}
 />
 ```

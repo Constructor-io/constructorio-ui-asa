@@ -13,13 +13,24 @@ Import `@constructor-io/constructorio-ui-asa/styles.css`, or only part of it: `c
 Every element has a `cio-asa-`-prefixed BEM class. `Chat` also takes `className`.
 
 ```css
-.cio-asa-chat {}                          /* chat container, fills its parent */
-.cio-asa-welcome-screen__title {}
-.cio-asa-ai-message__bubble {}
-.cio-asa-ai-message__bubble--error {}     /* error state */
-.cio-asa-product-card {}
-.cio-asa-follow-up-refinement__chip {}    /* :disabled for earlier ones */
-.cio-asa-checkout-trigger {}              /* checkout buttons under an answer */
+.cio-asa-chat {
+  /* chat container, fills its parent */
+}
+.cio-asa-welcome-screen__title {
+}
+.cio-asa-ai-message__bubble {
+}
+.cio-asa-ai-message__bubble--error {
+  /* error state */
+}
+.cio-asa-product-card {
+}
+.cio-asa-follow-up-refinement__chip {
+  /* :disabled for earlier ones */
+}
+.cio-asa-checkout-trigger {
+  /* checkout buttons under an answer */
+}
 ```
 
 ## Translations
@@ -27,7 +38,12 @@ Every element has a `cio-asa-`-prefixed BEM class. `Chat` also takes `className`
 Every UI string is a key in `translations`. Omitted keys fall back to English.
 
 ```jsx
-<Chat translations={{ 'CioAsa.welcome.title': 'Style Advisor', 'CioAsa.results.addToCart': 'Add to bag' }} />
+<Chat
+  translations={{
+    'CioAsa.welcome.title': 'Style Advisor',
+    'CioAsa.results.addToCart': 'Add to bag',
+  }}
+/>
 ```
 
 <Markdown>
@@ -263,7 +279,9 @@ function MyCard({ product }) {
   // data-slot and full width keep the carousel's slide sizing.
   return (
     <div data-slot='carousel-item' style={{ width: '100%' }} className='my-card'>
-      <button type='button' onClick={onClick}>{product.name}</button>
+      <button type='button' onClick={onClick}>
+        {product.name}
+      </button>
     </div>
   );
 }
@@ -274,7 +292,11 @@ function MyCard({ product }) {
     onResultView: ({ intent, searchResultId, intentResultId, items }) =>
       items?.forEach((i) => podOf.set(i.itemId, { intent, searchResultId, intentResultId })),
   }}>
-  <Chat componentOverrides={{ resultsBlock: { carousel: { item: { reactNode: ({ item }) => <MyCard product={item} /> } } } }} />
+  <Chat
+    componentOverrides={{
+      resultsBlock: { carousel: { item: { reactNode: ({ item }) => <MyCard product={item} /> } } },
+    }}
+  />
 </CioAsaProvider>;
 ```
 

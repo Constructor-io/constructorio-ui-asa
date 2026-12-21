@@ -14,7 +14,11 @@ import * as FormattedReplyStories from '../examples/FormattedReplies.stories';
 ```jsx
 <Chat
   initialSuggestions={['Show me summer dresses', 'Best running shoes under $100']}
-  termsText={<>By chatting you agree to our <a href='/terms'>Terms</a>.</>}
+  termsText={
+    <>
+      By chatting you agree to our <a href='/terms'>Terms</a>.
+    </>
+  }
 />
 ```
 
@@ -40,7 +44,7 @@ For a prompt clicked elsewhere on the page, such as a suggested question next to
 If you mount `Chat` when it opens, pass props:
 
 ```jsx
-{isOpen && <Chat initialPrompt={prompt} initialThreadId={threadId} onClose={close} />}
+<Chat initialPrompt={prompt} initialThreadId={threadId} onClose={close} />
 ```
 
 If `Chat` stays mounted, use the ref:

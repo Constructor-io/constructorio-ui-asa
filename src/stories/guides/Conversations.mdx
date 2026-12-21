@@ -10,7 +10,10 @@ A conversation lives in memory and is gone on the next page load. With `persistC
 ## Turn it on
 
 ```jsx
-<CioAsaProvider apiKey='YOUR_API_KEY' persistConversation={{ enabled: true }} userId={user?.id ?? null}>
+<CioAsaProvider
+  apiKey='YOUR_API_KEY'
+  persistConversation={{ enabled: true }}
+  userId={user?.id ?? null}>
   <Chat />
 </CioAsaProvider>
 ```
