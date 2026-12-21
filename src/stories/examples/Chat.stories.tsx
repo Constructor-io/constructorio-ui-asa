@@ -4,9 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 import Chat from '../../components/Chat/Chat';
 import Button from '../../components/Button/Button';
 import { Default } from '../reference/Chat.stories';
-import CioAsaProvider from '../../components/CioAsaProvider/CioAsaProvider';
 import { chatDecorator, defaultTermsHtml, functionArgTypes } from '../fixtures';
-import createMockAgentClient from './mockAgentClient';
 
 const meta: Meta<typeof Chat> = {
   title: 'Examples/Chat',
@@ -330,37 +328,6 @@ export const CancellingAResponse: Story = {
   },
 };
 
-const mockClient = createMockAgentClient();
-const failingClient = createMockAgentClient({
-  script: () => [
-    { event: 'start', data: { thread_id: 'story-thread' } },
-    { event: 'server_error', data: {} },
-  ],
-});
-
-function mockFrame(cioClient: typeof mockClient) {
-  return function MockFrame(Story: React.ComponentType) {
-    return (
-      <CioAsaProvider cioClient={cioClient} staticRequestConfigs={{ domain: 'story' }}>
-        <div style={{ width: '504px', height: '700px', borderRadius: '12px', overflow: 'hidden' }}>
-          <Story />
-        </div>
-      </CioAsaProvider>
-    );
-  };
-}
-
-export const OpeningWithAPrompt: Story = {
-  name: 'Opening with a Prompt',
-  args: { initialPrompt: 'Show me running shoes', aspectRatio: '3:4', currency: '$' },
-  decorators: [mockFrame(mockClient)],
-};
-
-export const ErrorReply: Story = {
-  args: { initialPrompt: 'Where is my order?' },
-  decorators: [mockFrame(failingClient)],
-};
-
 export const WithTranslations: Story = {
   args: {
     ...WithCustomSuggestions.args,
@@ -372,28 +339,4 @@ export const WithTranslations: Story = {
     },
   },
   decorators: WithCustomSuggestions.decorators,
-};
-
-const customStyles = `
-.my-store-chat { background: #fdf6ee; }
-.my-store-chat .cio-asa-user-message__bubble { background: #7a3e1d; border-radius: 16px 4px 16px 16px; }
-.my-store-chat .cio-asa-follow-up-refinement__chip { border: 1px solid #7a3e1d; border-radius: 999px; color: #7a3e1d; }
-`;
-
-export const CustomStyles: Story = {
-  args: {
-    className: 'my-store-chat',
-    initialPrompt: 'Show me running shoes',
-    aspectRatio: '3:4',
-    currency: '$',
-  },
-  decorators: [
-    (Story) => (
-      <>
-        <style>{customStyles}</style>
-        <Story />
-      </>
-    ),
-    mockFrame(mockClient),
-  ],
 };

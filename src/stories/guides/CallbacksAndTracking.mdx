@@ -64,7 +64,7 @@ Inside a provider, `Button` sends one `ai_agent_button_click` per click (`mode: 
 ```
 
 - **`positionOnPage`**: where it sits, e.g. `'header'`, `'search_bar'`, `'pdp_above_fold'`.
-- **`pageType`**: `'home'`, `'plp'`, `'pdp'`, `'search'`, `'collection'`, `'email_campaign'` or `'cart'`.
+- **`pageType`**: `'home'`, `'plp'`, `'pdp'`, `'search'`, `'collection'`, `'email_campaign'` or `'cart'`. This only labels the click event. It is not `pageContext.pageType`, which does not allow `'search'`.
 - **`instanceId`**: 1, 2… when several share one position.
 
 With your own launcher, send it through `useAsaTracking`. Send exactly one per intentional click.
