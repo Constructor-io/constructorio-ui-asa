@@ -60,6 +60,8 @@ function onPromptClick(prompt, threadId) {
 
 `initialPrompt` is sent once on mount, after any stored conversation loads. Either way the submit reaches `onAssistantSubmit` with `source: 'external'`.
 
+<Canvas of={ChatStories.OpeningWithAPrompt} />
+
 ## Follow-up refinements
 
 The agent can end a turn with a narrowing question and options, such as _"Who are you shopping for?"_ → _Women's / Men's / Kids_. They render as chips under that turn's products.
@@ -120,6 +122,8 @@ A request the API rejects (400 or 422), a server error or a failed stream marks 
 - Otherwise the bubble shows `CioAsa.error.message` (_"I can't assist you with that request."_).
 - An answer cut off before anything arrived, because the page was left or the shopper logged out with `persistConversation` on, is marked `interrupted: true` and shows `CioAsa.error.interrupted` (_"The answer was interrupted. Please send your question again."_).
 - The bubble gets the `cio-asa-ai-message__bubble--error` class.
+
+<Canvas of={ChatStories.ErrorReply} />
 
 ```jsx
 <Chat

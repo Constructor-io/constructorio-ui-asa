@@ -4,7 +4,9 @@ import type { Meta, StoryObj } from '@storybook/react';
 import Chat from '../../components/Chat/Chat';
 import Button from '../../components/Button/Button';
 import { Default } from '../reference/Chat.stories';
+import CioAsaProvider from '../../components/CioAsaProvider/CioAsaProvider';
 import { chatDecorator, defaultTermsHtml, functionArgTypes } from '../fixtures';
+import createMockAgentClient from './mockAgentClient';
 
 const meta: Meta<typeof Chat> = {
   title: 'Examples/Chat',
@@ -326,4 +328,48 @@ export const CancellingAResponse: Story = {
     showStopButton: true,
     initialSuggestions: ['Tell me everything about winter coats'],
   },
+};
+
+const mockClient = createMockAgentClient();
+const failingClient = createMockAgentClient({
+  script: () => [
+    { event: 'start', data: { thread_id: 'story-thread' } },
+    { event: 'server_error', data: {} },
+  ],
+});
+
+function mockFrame(cioClient: typeof mockClient) {
+  return function MockFrame(Story: React.ComponentType) {
+    return (
+      <CioAsaProvider cioClient={cioClient} staticRequestConfigs={{ domain: 'story' }}>
+        <div style={{ width: '504px', height: '700px', borderRadius: '12px', overflow: 'hidden' }}>
+          <Story />
+        </div>
+      </CioAsaProvider>
+    );
+  };
+}
+
+export const OpeningWithAPrompt: Story = {
+  name: 'Opening with a Prompt',
+  args: { initialPrompt: 'Show me running shoes', aspectRatio: '3:4', currency: '$' },
+  decorators: [mockFrame(mockClient)],
+};
+
+export const ErrorReply: Story = {
+  args: { initialPrompt: 'Where is my order?' },
+  decorators: [mockFrame(failingClient)],
+};
+
+export const WithTranslations: Story = {
+  args: {
+    ...WithCustomSuggestions.args,
+    translations: {
+      'CioAsa.header.title': 'Style Advisor',
+      'CioAsa.welcome.title': 'What are you shopping for today?',
+      'CioAsa.welcome.placeholder': 'Ask the style advisor',
+      'CioAsa.welcome.sendButton': 'Ask',
+    },
+  },
+  decorators: WithCustomSuggestions.decorators,
 };

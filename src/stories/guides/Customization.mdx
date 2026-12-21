@@ -1,4 +1,5 @@
 import { Meta, Canvas, Markdown } from '@storybook/blocks';
+import * as ChatStories from '../examples/Chat.stories';
 import * as OverridesStories from '../examples/ComponentOverrides.stories';
 import * as RefinementStories from '../examples/FollowUpRefinements.stories';
 
@@ -45,6 +46,8 @@ Every UI string is a key in `translations`. Omitted keys fall back to English.
   }}
 />
 ```
+
+<Canvas of={ChatStories.WithTranslations} />
 
 <Markdown>
   {`
