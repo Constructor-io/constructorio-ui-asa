@@ -83,7 +83,7 @@ function ShoppingAssistant() {
   );
 }
 
-// 3. Render the active checkout — modal, inline, or a route.
+// 3. Render the active checkout — modal, inline, or a route. `Modal` is your own component.
 function CheckoutModal() {
   const flow = useCioCheckout();
   if (flow.state.currentStepId === null) return null;

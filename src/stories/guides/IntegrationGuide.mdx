@@ -74,7 +74,12 @@ function ShoppingAssistant() {
       <Button onClick={() => setIsOpen(true)} />
       {isOpen && (
         <>
-          <div className='cio-asa-chat-overlay' onClick={() => setIsOpen(false)} />
+          <button
+            type='button'
+            className='cio-asa-chat-overlay'
+            aria-label='Close chat'
+            onClick={() => setIsOpen(false)}
+          />
           <div className='cio-asa-chat-panel'>
             <Chat onClose={() => setIsOpen(false)} />
           </div>

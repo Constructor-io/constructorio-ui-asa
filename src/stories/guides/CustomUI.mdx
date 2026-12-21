@@ -56,11 +56,18 @@ interface ChatMessage {
   groups?: ResultGroup[]; // assistant messages with products
   refinement?: { question: string; options: string[] }; // a follow-up refinement
   status: 'idle' | 'loading' | 'streaming' | 'done' | 'error';
+  intent?: string; // the question this answer replies to
+  intentResultId?: string; // the answer's id, for tracking
+  threadId?: string; // the conversation's id
+  route?: string; // e.g. 'customer_support'
+  interrupted?: boolean; // the answer never arrived
 }
 
 interface ResultGroup {
   group: { display_name: string; value?: string };
-  searchResults: Record<string, unknown>[]; // raw product items
+  searchResults: Record<string, unknown>[]; // raw product items; empty when restored from storage
+  products?: Product[]; // the cards, set when restored from storage
+  searchResultId?: string; // the pod's id, for tracking
 }
 ```
 

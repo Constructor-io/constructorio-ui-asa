@@ -132,7 +132,9 @@ componentOverrides={{
     reactNode: ({ title, onClose }) => (
       <div className='my-header'>
         <h2>{title}</h2>
-        <button onClick={onClose}>×</button>
+        <button type='button' aria-label='Close' onClick={onClose}>
+          ×
+        </button>
       </div>
     ),
   },
@@ -151,6 +153,7 @@ componentOverrides={{
     reactNode: ({ value, onChange, onSubmit, placeholder, isDisabled, canAbort, onAbort }) => (
       <div className='my-input'>
         <input
+          aria-label='Type your message'
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onSubmit()}

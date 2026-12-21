@@ -18,8 +18,14 @@ interface ResultsBlockProps {
   addToCartText?: string;
   saleBadgeText?: string;
   currency?: string;
+  /**
+   * The question these products answer (`message.intent`). Required for result tracking:
+   * without it, no view, click or "View more" events are sent.
+   */
   intent?: string;
+  /** The answer's id (`message.intentResultId`), sent with result events. */
   intentResultId?: string;
+  /** The conversation's thread id (`message.threadId`), sent with result events. */
   threadId?: string;
   /**
    * Map a raw search-result item to the `Product` shape rendered by the card.
