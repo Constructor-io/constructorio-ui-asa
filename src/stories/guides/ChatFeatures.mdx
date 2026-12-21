@@ -114,7 +114,7 @@ Pick a suggestion below to see a comparison table, a wide table that scrolls sid
 
 ## Errors
 
-A server error or a failed stream marks the answer `status: 'error'`, shown inline as a normal bubble. There is no separate error UI.
+A request the API rejects (400 or 422), a server error or a failed stream marks the answer `status: 'error'`, shown inline as a normal bubble. There is no separate error UI.
 
 - Text that had already arrived is kept.
 - Otherwise the bubble shows `CioAsa.error.message` (_"I can't assist you with that request."_).

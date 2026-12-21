@@ -108,4 +108,4 @@ import { normalizeItemToProduct } from '@constructor-io/constructorio-ui-asa';
 
 ## Prices
 
-`formatters.formatPrice` on the provider formats every price. It's merged over the default.
+Prices show only when you pass `currency`. The built-in cards don't use `formatters.formatPrice`; it is on `useCioAsaContext().formatters` for your own UI.
